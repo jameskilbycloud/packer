@@ -397,8 +397,11 @@ ensure_content_library() {
     exit 1
   fi
 
-  # Tolerate both "/Name" and "Name" output forms.
-  if printf '%s\n' "${libs}" | sed 's|^/||' | grep -Fxq "${CONTENT_LIBRARY}"; then
+  # Tolerate both "/Name" and "Name" output forms. Matched via a here-string,
+  # not a pipe: under pipefail, `grep -q` exiting early can SIGPIPE the writer
+  # and turn a match into a failure — which would send an existing library
+  # down the create branch and into a duplicate-name 500.
+  if grep -Fxq "${CONTENT_LIBRARY}" <<<"$(printf '%s\n' "${libs}" | sed 's|^/||')"; then
     success "Library exists: ${CONTENT_LIBRARY}"
     # An empty library is a normal state to upload into (first run, or the
     # items were pruned) — say so rather than letting it look like a no-op.
@@ -410,10 +413,11 @@ ensure_content_library() {
 
     # govc surfaces a creation failure as a bare
     # `POST /rest/com/vmware/content/local-library: 500 Internal Server Error`,
-    # which says nothing about the cause. vCenter answers 500 (not 4xx) for an
-    # unusable -ds among other things, so dump what the account can actually
-    # see — that is normally enough to tell a wrong VSPHERE_ISO_LIBRARY_DATASTORE
-    # from a genuine Content Library service problem, without a second run.
+    # which says nothing about the cause. govc resolves -ds client-side before
+    # calling the API, so a datastore name that doesn't exist fails locally
+    # with "not found" — a 500 means vCenter accepted a real datastore and then
+    # failed server-side. Dump what the account can see so the next run's log
+    # narrows it down without a second attempt.
     local create_out
     if ! create_out=$(govc library.create -ds="${LIBRARY_DATASTORE}" "${CONTENT_LIBRARY}" 2>&1); then
       error "Could not create Content Library '${CONTENT_LIBRARY}':"
@@ -424,8 +428,10 @@ ensure_content_library() {
       echo "    ${LIBRARY_DATASTORE:-(empty!)}" >&2
       echo "" >&2
 
+      # `find -type s` recurses into folders and datastore clusters; a plain
+      # `govc ls` would show those as their container name only.
       echo "  Datastores visible to this account:" >&2
-      govc ls "/${GOVC_DATACENTER}/datastore" 2>&1 | sed 's/^/    /' >&2 || true
+      govc find "/${GOVC_DATACENTER}/datastore" -type s 2>&1 | sed 's/^/    /' >&2 || true
       echo "" >&2
 
       echo "  Content Libraries that already exist:" >&2
@@ -436,14 +442,19 @@ ensure_content_library() {
       fi
       echo "" >&2
 
-      echo "  Common causes:" >&2
-      echo "    • VSPHERE_ISO_LIBRARY_DATASTORE names a datastore this account" >&2
-      echo "      cannot write to, or one that does not exist. On VMware Cloud" >&2
-      echo "      on AWS this must be WorkloadDatastore — cloudadmin cannot" >&2
-      echo "      create a library on the management datastores." >&2
-      echo "    • The vCenter Content Library service is unhealthy." >&2
-      echo "    • A previously deleted library left orphaned state under the" >&2
-      echo "      same name, which vCenter reports as a 500 on recreate." >&2
+      echo "  Likely causes:" >&2
+      echo "    • If the error above says the datastore was not found:" >&2
+      echo "      VSPHERE_ISO_LIBRARY_DATASTORE is wrong — it must be a datastore" >&2
+      echo "      name from the list above, not the Content Library name." >&2
+      echo "    • If it is a 500 Internal Server Error, the datastore was found" >&2
+      echo "      but vCenter could not create the library on it:" >&2
+      echo "        – this account lacks permission to write to that datastore;" >&2
+      echo "        – the vCenter Content Library service is unhealthy;" >&2
+      echo "        – (VMware Cloud on AWS only) the datastore is not" >&2
+      echo "          WorkloadDatastore — cloudadmin cannot use the management" >&2
+      echo "          datastores;" >&2
+      echo "        – possibly, leftover state from a deleted library of the" >&2
+      echo "          same name." >&2
       exit 1
     fi
     success "Library created: ${CONTENT_LIBRARY}"
