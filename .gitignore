@@ -42,3 +42,4 @@ packer-*.log
 build-metrics-*.json
 screenshots-*/
 smoke-screenshots-*/
+docs/presentation-outline.md
