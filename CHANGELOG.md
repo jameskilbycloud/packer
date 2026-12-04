@@ -6,8 +6,68 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.0.0] — 2026-12-04
+
+Major version because of the two breaking changes below: ISOs must now live
+in a Content Library, and the per-release HCL files are now one file. The
+other changes add features or fix bugs without breaking anything. Built
+templates are now published to a Content Library, extra ISOs can be
+uploaded, GitHub secrets can be seeded from a local file, and the smoke
+test works on VMC.
+
+### Breaking
+
+- **ISOs are resolved from a Content Library only; the plain-datastore ISO
+  mode is gone.** The build now finds each Ubuntu ISO with the
+  `vsphere-content-library-item` data source (`name` glob +
+  `latest = true`), replacing ~100 lines of govc/python UUID resolution in
+  `build-templates.yml` and its three-tier point-release fallback. A newly
+  imported point release is used as soon as `upload-isos.yml` imports it,
+  with no variable to bump. **Removed:** the `vsphere_iso_datastore` and
+  `ubuntu_{2204,2404,2604}_iso_path` variables, and
+  `VSPHERE_ISO_LIBRARY_DATASTORE` from the build workflow's secret check
+  (`upload-isos.yml` still uses it). **Migration:** import your ISOs into a
+  Content Library (`upload-isos.yml` does this) and drop the removed
+  variables from any `*.pkrvars.hcl`. PR #69.
+- **`ubuntu-2204.pkr.hcl` / `ubuntu-2404.pkr.hcl` / `ubuntu-2604.pkr.hcl`
+  collapsed into one `ubuntu.pkr.hcl`.** Source and build names are
+  unchanged, so `-only=ubuntu-2404.*` keeps working; anything that
+  references the old file names (local scripts, forks) needs updating.
+  The build graph is identical; the 26.04 desktop source now sets
+  `ip_wait_timeout = "30m"` explicitly (the same as the plugin default).
+  PR #59.
+
 ### Added
 
+- **`packer-plugin-vsphere` pinned to `~> 2.3.0`** (was `>= 2.1.2`, which
+  silently picked up every release because `packer init` runs fresh on each
+  job). 2.3.0 is the floor because earlier versions could surface an RPC
+  panic instead of the real error on a failed cleanup, which defeats the
+  workflow's log-based failure classification. PR #69.
+- **Bulk-seed GitHub secrets and variables from a local env file.**
+  `.secrets.env.example` lists every secret and repo variable the workflows
+  consume; `scripts/seed-github-secrets.sh` (and a PowerShell twin,
+  `seed-github-secrets.ps1`) reads a gitignored `.secrets.env` and routes
+  each key to `gh secret set` or `gh variable set` as appropriate.
+  `--dry-run` previews. PRs #60, #61.
+- **ssh-direct smoke-test mode.** vSphere guest-operations file transfer
+  connects the runner straight to the ESXi host, which VMC workloads can't
+  reach, so the post-publish smoke test timed out there. With
+  `SMOKE_SSH_PRIVATE_KEY` / `SMOKE_SSH_PUBLIC_KEY` set, the public key is
+  baked into every template's `authorized_keys` and the smoke test SSHes
+  straight to the clone. Unset, the existing guest-ops path is unchanged.
+  PRs #66, #67.
+- **Quarantine retention.** `prune-templates.sh` gains
+  `QUARANTINE_RETAIN_DAYS` (default 30, `0` disables): quarantined
+  templates older than the window are destroyed by the monthly
+  `rotate-templates.yml` run. Honours `DRY_RUN`. PR #54.
+- **Variable validation** rejects an empty `build_username`, a
+  `build_password_encrypted` that isn't a `$6$` SHA-512 crypt hash, and a
+  `vm_hardware_version` outside {19, 20, 21} at `packer validate` time. PR #54.
+- **Goss spec drift guard.** `scripts/check-goss-drift.sh` (run by
+  pre-commit) fails if an in-build goss spec and its post-clone twin stop
+  asserting the same set of keys, beyond an allowlist of intentional
+  differences. PR #58.
 - **Publish templates to a Content Library (on by default).** Each `ubuntu-*`
   source now carries a `content_library_destination` block driven by a new
   `vsphere_template_content_library` variable, which **defaults to the ISO
@@ -39,6 +99,44 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **VMs were built with 1 vCPU.** Every source hardcoded `CPUs = 1` and fed
+  the requested count into `cpu_cores`, which only sets cores-per-socket.
+  The count now goes to `CPUs`, so server builds get 2 vCPUs and desktop
+  builds get 4, as the variables intended. PR #65.
+- **Templates landed in the datacenter root folder** instead of `packer`:
+  an unset `VSPHERE_FOLDER` secret passed `""` over the HCL default. Now
+  defaults to `packer` in CI (PR #51). The same unset-secret footgun is
+  closed for `build_username` (PR #54). The smoke test now clones by
+  absolute inventory path, which broke once templates moved folders (PR #52).
+- **Content Library existence checks in `upload-isos.sh` and
+  `vsphere-preflight.sh`.** `govc library.ls /<name>` lists a library's
+  *items*, so an empty library looked identical to a missing one. That
+  deadlocked `upload-isos.sh`, which tried to create an existing library and
+  got a duplicate-name 500. Both scripts now check the library list itself,
+  report listing failures instead of reading them as "absent", and match
+  names with a here-string instead of `grep -q` (which, under `pipefail`,
+  could turn a match into a miss via SIGPIPE). The hints for a failed library
+  create now depend on which error was seen, and datastores are listed
+  recursively (`govc find -type s`). `.secrets.env.example` now says
+  `VSPHERE_ISO_LIBRARY_DATASTORE` must be a datastore name. PR #73 and
+  direct commits.
+- **`upload-isos.sh` import path.** Fixed the item-name existence check that
+  never matched (imports failed with `already_exists`), and a failed import
+  now cleans up the downloaded ISO (PR #47). Refreshed 9 extras-catalogue
+  URLs that had gone 404 (PR #49).
+- **Build metrics step failed with exit 141** (SIGPIPE from
+  `packer version | head -1` under `pipefail`) after a successful build. PR #50.
+- **Shell-script robustness.** The smoke test's sudo password is now piped
+  over stdin instead of embedded in argv. `rc=$?` after a bare command under
+  `set -e` was dead code. `df -Pk` stops long device names misparsing free
+  space. An unknown ISO version code now fails only that version. The SSH
+  hardening drop-in is written idempotently. PR #57.
+- **Secret seeder** found `.secrets.env` only when run from the repo root
+  (PR #62), crashed on macOS's bash 3.2, and set every repo variable to the
+  literal string `-` (PR #63).
+- **Pre-commit failed on every run** because `mixed-line-ending --fix=lf`
+  rewrote the CRLF-checked-out `seed-github-secrets.ps1`; `*.ps1` is now
+  excluded from that hook. PR #73.
 - **`firstboot-hostname.service` systemd ordering cycle on 22.04-server.**
   The unit raced into an ordering cycle with `systemd-networkd.service`
   on ~1 in 12 boots — systemd's resolution was to delete the
@@ -61,6 +159,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Workflow hardening.** The smoke test now runs for each build leg that
+  succeeded, instead of being skipped for every leg when one failed. Fork
+  PRs no longer run on the self-hosted runner. `GOVC_*` secrets moved out of
+  inline `run:` interpolation. `govc` and `packer` are installed through a
+  new composite action
+  (`.github/actions/install-verified-binary`) that SHA256-verifies against
+  the publisher's checksums before any `sudo`. `check-iso-updates`
+  permissions are per-job. `upload-isos` joins the `packer-build`
+  concurrency group. `resolve-targets` gets a 5-minute timeout. PR #56.
+- **Ubuntu ISO references** bumped to the latest point releases. PR #70.
+- **GitHub Actions bumps:** `actions/checkout` 6.0.2 → 7.0.1, `actions/cache`
+  4.3.0 → 6.1.0. PRs #40, #42, #53, #55, #68.
 - **Dependabot commit-message prefix** corrected. The config had
   `prefix: "chore(deps)"` AND `include: "scope"`, which produced
   `chore(deps)(deps): bump foo from x to y` (visible in merged commit
@@ -76,6 +186,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Docs
 
+- **README** links the blog-post walkthrough, notes that Windows needs Git
+  installed for `gh` to work (PR #64), and documents Windows support and the
+  `gh` requirement for the secret seeder (PR #61). Docs aligned with the blog
+  style guide (PR #45). `docs/operations.md` scoped-sudoers block for runner
+  auto-install corrected.
 - **Post-v1.0.1 accuracy pass** — `README.md` stale reference to the
   deleted `templates/{server,desktop}-2604-user-data.pkrtpl` files
   corrected to the shared `templates/{server,desktop}-user-data.pkrtpl`;
@@ -545,7 +660,8 @@ the `[1.0.0]` entry above for the structural fix.
 
 - LICENSE (MIT) and SECURITY.md added.
 
-[Unreleased]: https://github.com/jameskilbycloud/packer/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/jameskilbycloud/packer/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/jameskilbycloud/packer/compare/v1.0.1...v2.0.0
 [1.0.1]: https://github.com/jameskilbycloud/packer/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/jameskilbycloud/packer/releases/tag/v1.0.0
 [0.9.0]: https://github.com/jameskilbycloud/packer/blob/main/CHANGELOG.md#090--2026-05-10
