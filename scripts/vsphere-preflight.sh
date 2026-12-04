@@ -134,13 +134,23 @@ if lib_listing=$(govc library.ls "/${CONTENT_LIBRARY}/" 2>&1); then
     # and a missing one, so this branch cannot claim the library exists — it
     # did exactly that on 2026-08-09 for a library that had been deleted, which
     # sent the investigation after the wrong fault. Ask which it is by listing
-    # the libraries themselves.
-    if govc library.ls 2>/dev/null | sed 's|^/||' | grep -Fxq "${CONTENT_LIBRARY}"; then
+    # the libraries themselves. If that listing itself fails, say so — don't
+    # let a govc error masquerade as "does not exist".
+    # Matched via a here-string, not a pipe: under pipefail, `grep -q` exiting
+    # early can SIGPIPE the writer and turn a match into a failure.
+    if ! all_libs=$(govc library.ls 2>&1); then
+      bad "Library '${CONTENT_LIBRARY}' listed empty, and listing all libraries failed:"
+      printf '%s\n' "${all_libs}" | sed 's/^/        /'
+    elif grep -Fxq "${CONTENT_LIBRARY}" <<<"$(printf '%s\n' "${all_libs}" | sed 's|^/||')"; then
       bad "Library '${CONTENT_LIBRARY}' exists but is empty — run the upload-isos workflow"
     else
       bad "Library '${CONTENT_LIBRARY}' does NOT exist — run the upload-isos workflow to create it"
       note "Libraries that do exist:"
-      govc library.ls 2>&1 | sed '/^$/d; s/^/        /' || true
+      if [[ -n "$(printf '%s\n' "${all_libs}" | sed '/^$/d')" ]]; then
+        printf '%s\n' "${all_libs}" | sed '/^$/d; s/^/        /'
+      else
+        note "    (none)"
+      fi
     fi
   else
     item_count=$(printf '%s\n' "${trimmed}" | grep -c .)
