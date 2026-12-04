@@ -29,6 +29,9 @@ repos:
       - id: check-case-conflict
       - id: mixed-line-ending
         args: ['--fix=lf']
+        # .gitattributes checks *.ps1 out as CRLF; --fix=lf would rewrite it
+        # on every run and fail the hook.
+        exclude: '\.ps1$'
       # Don't enable check-yaml — yamllint (below) handles it more thoroughly,
       # and check-yaml chokes on the GitHub Actions multi-document anchors.
 
