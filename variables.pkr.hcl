@@ -88,6 +88,12 @@ variable "vsphere_template_content_library" {
   default     = "Packer-ISOs"
 }
 
+variable "vsphere_template_library_item_suffix" {
+  type        = string
+  description = "Suffix appended to each published Content Library item name. Empty (the default, for local builds) publishes straight to the live name, e.g. ubuntu-2404-server. CI sets \"-candidate\" so an untested build never overwrites the live item: the smoke job runs scripts/promote-library-item.sh to rename the candidate to the live name only after the smoke test passes."
+  default     = ""
+}
+
 # =============================================================================
 # Build Credentials
 # =============================================================================
