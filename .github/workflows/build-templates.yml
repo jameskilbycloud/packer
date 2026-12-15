@@ -446,6 +446,7 @@ jobs:
           vsphere_folder              = "${{ secrets.VSPHERE_FOLDER || 'packer' }}"
           vsphere_iso_content_library = "${{ vars.CONTENT_LIBRARY || 'Packer-ISOs' }}"
           vsphere_template_content_library = "${{ vars.TEMPLATE_CONTENT_LIBRARY || vars.CONTENT_LIBRARY || 'Packer-ISOs' }}"
+          vsphere_template_library_item_suffix = "-candidate"
           build_username              = "${{ secrets.BUILD_USERNAME || 'ubuntu' }}"
           build_password              = "${{ secrets.BUILD_PASSWORD }}"
           build_password_encrypted    = "${{ secrets.BUILD_PASSWORD_ENCRYPTED }}"
@@ -500,6 +501,38 @@ jobs:
         if: needs.resolve-targets.outputs.dry_run == 'false'
         id: build-start
         run: echo "start_epoch=$(date -u +%s)" >> "$GITHUB_OUTPUT"
+
+      # ── Clear stale Content Library candidates ───────────────────────────────
+      # Packer publishes to "ubuntu-<label>-candidate"; the smoke job promotes
+      # it to the live name only if smoke passes. A candidate left over from an
+      # earlier failed smoke must not survive into this run: if this build then
+      # failed before publishing, smoke could pass against an older live
+      # template and promote the stale (failed) candidate. Removing them here
+      # means any candidate the smoke job sees was published by THIS run.
+      - name: Clear stale Content Library candidates
+        if: needs.resolve-targets.outputs.dry_run == 'false'
+        env:
+          GOVC_URL:        ${{ secrets.VSPHERE_SERVER }}
+          GOVC_USERNAME:   ${{ secrets.VSPHERE_USER }}
+          GOVC_PASSWORD:   ${{ secrets.VSPHERE_PASSWORD }}
+          GOVC_INSECURE:   ${{ secrets.VSPHERE_INSECURE || 'false' }}
+          GOVC_DATACENTER: ${{ secrets.VSPHERE_DATACENTER }}
+          LIBRARY:         ${{ vars.TEMPLATE_CONTENT_LIBRARY || vars.CONTENT_LIBRARY || 'Packer-ISOs' }}
+          # vm_glob is "ubuntu-2404-*" (combined) or "ubuntu-2404-server-*"
+          # (single); strip the trailing "-*" to get the item prefix.
+          VM_GLOB:         ${{ matrix.vm_glob }}
+        run: |
+          prefix="${VM_GLOB%-\*}"
+          stale=$(govc library.ls "/${LIBRARY}/${prefix}*-candidate" 2>/dev/null || true)
+          if [[ -z "${stale}" ]]; then
+            echo "No stale candidates for ${prefix}."
+            exit 0
+          fi
+          while IFS= read -r item; do
+            [[ -z "${item}" ]] && continue
+            echo "==> Removing stale candidate ${item}"
+            govc library.rm "${item}"
+          done <<< "${stale}"
 
       # ── Build ────────────────────────────────────────────────────────────────
       # `-parallel-builds` controls how many sources Packer builds simultaneously
@@ -1128,6 +1161,24 @@ jobs:
           # dump can't surface anything).
           SMOKE_SCREENSHOT_DIR: ./smoke-screenshots-${{ matrix.label }}
         run: bash scripts/smoke-test.sh
+
+      # ── Promote the Content Library item (smoke passed only) ─────────────────
+      # The build publishes to "ubuntu-<label>-candidate", not the live item,
+      # so a template that fails smoke never reaches consumers of the library.
+      # This step runs only when the smoke step above succeeded: it renames the
+      # live item to "-previous" (one-deep rollback) and the candidate to the
+      # live name. See scripts/promote-library-item.sh.
+      - name: Promote Content Library item
+        if: success()
+        env:
+          GOVC_URL:        ${{ secrets.VSPHERE_SERVER }}
+          GOVC_USERNAME:   ${{ secrets.VSPHERE_USER }}
+          GOVC_PASSWORD:   ${{ secrets.VSPHERE_PASSWORD }}
+          GOVC_INSECURE:   ${{ secrets.VSPHERE_INSECURE || 'false' }}
+          GOVC_DATACENTER: ${{ secrets.VSPHERE_DATACENTER }}
+          LIBRARY:         ${{ vars.TEMPLATE_CONTENT_LIBRARY || vars.CONTENT_LIBRARY || 'Packer-ISOs' }}
+          ITEM:            ubuntu-${{ matrix.label }}
+        run: bash scripts/promote-library-item.sh
 
       # ── Upload smoke console screenshots ─────────────────────────────────────
       # Only fires on smoke failure; captures whatever the clone's video output

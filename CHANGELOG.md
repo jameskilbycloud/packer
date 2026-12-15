@@ -6,6 +6,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **Content Library items are only replaced after the smoke test passes.**
+  Previously Packer overwrote the live library item (e.g.
+  `ubuntu-2404-server`) during the build, before the clone smoke test ran,
+  so a build that failed smoke was still served from the library;
+  quarantine only moved the inventory template. CI now publishes to
+  `<item>-candidate` (new variable `vsphere_template_library_item_suffix`,
+  empty by default, so local builds are unchanged). A new smoke-job step,
+  `scripts/promote-library-item.sh`, renames the live item to
+  `<item>-previous` and the candidate to `<item>` only when smoke passes.
+  The build job removes stale candidates before Packer runs. The build
+  user now also needs **Delete library item** on the template library.
+
 ### Fixed
 
 - **Builds could fail on an apt lock race during provisioning.**

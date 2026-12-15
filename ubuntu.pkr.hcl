@@ -45,9 +45,12 @@
 # Content Library — each source also publishes its finished template into a
 # Content Library as an updatable, portable OVF item. Opt-in: only emitted when
 # vsphere_template_content_library is set. The item name is stable (no
-# build_date) so repeat builds UPDATE the same item (always-latest), while the
-# dated inventory template (convert_to_template) is what rotate/prune manage.
-# OVF (not VM-template) items are the ones that can be updated in place.
+# build_date) plus vsphere_template_library_item_suffix: empty for local builds
+# (publish straight to the live item), "-candidate" in CI, where the smoke job
+# promotes the candidate to the live name only after smoke passes
+# (scripts/promote-library-item.sh). The dated inventory template
+# (convert_to_template) is what rotate/prune manage. OVF (not VM-template)
+# items are the ones that can be updated in place.
 #
 # Build / provisioners — server + desktop run in parallel from one runner when
 # invoked with `-parallel-builds=2`; a `-only` glob selects the source(s)
@@ -160,7 +163,7 @@ source "vsphere-iso" "ubuntu-2204-server" {
     for_each = var.vsphere_template_content_library != "" ? [1] : []
     content {
       library     = var.vsphere_template_content_library
-      name        = "ubuntu-2204-server"
+      name        = "ubuntu-2204-server${var.vsphere_template_library_item_suffix}"
       description = "Ubuntu ${local.ubuntu["2204"].dotted} LTS Server — Packer ${local.build_timestamp} | git: ${var.git_commit}"
       ovf         = true
     }
@@ -247,7 +250,7 @@ source "vsphere-iso" "ubuntu-2204-desktop" {
     for_each = var.vsphere_template_content_library != "" ? [1] : []
     content {
       library     = var.vsphere_template_content_library
-      name        = "ubuntu-2204-desktop"
+      name        = "ubuntu-2204-desktop${var.vsphere_template_library_item_suffix}"
       description = "Ubuntu ${local.ubuntu["2204"].dotted} LTS Desktop — Packer ${local.build_timestamp} | git: ${var.git_commit}"
       ovf         = true
     }
@@ -441,7 +444,7 @@ source "vsphere-iso" "ubuntu-2404-server" {
     for_each = var.vsphere_template_content_library != "" ? [1] : []
     content {
       library     = var.vsphere_template_content_library
-      name        = "ubuntu-2404-server"
+      name        = "ubuntu-2404-server${var.vsphere_template_library_item_suffix}"
       description = "Ubuntu ${local.ubuntu["2404"].dotted} LTS Server — Packer ${local.build_timestamp} | git: ${var.git_commit}"
       ovf         = true
     }
@@ -528,7 +531,7 @@ source "vsphere-iso" "ubuntu-2404-desktop" {
     for_each = var.vsphere_template_content_library != "" ? [1] : []
     content {
       library     = var.vsphere_template_content_library
-      name        = "ubuntu-2404-desktop"
+      name        = "ubuntu-2404-desktop${var.vsphere_template_library_item_suffix}"
       description = "Ubuntu ${local.ubuntu["2404"].dotted} LTS Desktop — Packer ${local.build_timestamp} | git: ${var.git_commit}"
       ovf         = true
     }
@@ -728,7 +731,7 @@ source "vsphere-iso" "ubuntu-2604-server" {
     for_each = var.vsphere_template_content_library != "" ? [1] : []
     content {
       library     = var.vsphere_template_content_library
-      name        = "ubuntu-2604-server"
+      name        = "ubuntu-2604-server${var.vsphere_template_library_item_suffix}"
       description = "Ubuntu ${local.ubuntu["2604"].dotted} LTS Server — Packer ${local.build_timestamp} | git: ${var.git_commit}"
       ovf         = true
     }
@@ -815,7 +818,7 @@ source "vsphere-iso" "ubuntu-2604-desktop" {
     for_each = var.vsphere_template_content_library != "" ? [1] : []
     content {
       library     = var.vsphere_template_content_library
-      name        = "ubuntu-2604-desktop"
+      name        = "ubuntu-2604-desktop${var.vsphere_template_library_item_suffix}"
       description = "Ubuntu ${local.ubuntu["2604"].dotted} LTS Desktop — Packer ${local.build_timestamp} | git: ${var.git_commit}"
       ovf         = true
     }

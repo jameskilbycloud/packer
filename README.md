@@ -522,9 +522,18 @@ vsphere_template_content_library = ""
 
 The library must already exist and be a **Local**-type library. Each source publishes under a **stable** name (`ubuntu-2404-server`, `ubuntu-2404-desktop`, …) with **no build date**, so repeat/weekly builds **update the same OVF item in place** — the library always holds the latest. The dated inventory VM template (`convert_to_template = true`, still produced) is the thing `rotate-templates`/`prune-templates` manage; the library item is the portable, multi-vCenter-distributable copy.
 
+**In CI, the live item only changes after the smoke test passes.** CI sets `vsphere_template_library_item_suffix = "-candidate"`, so Packer publishes to `ubuntu-2404-server-candidate` and leaves `ubuntu-2404-server` alone. If the clone smoke test passes, the smoke job runs [`scripts/promote-library-item.sh`](scripts/promote-library-item.sh). It renames the live item to `ubuntu-2404-server-previous` (a one-deep rollback copy), then renames the candidate to `ubuntu-2404-server`. If smoke fails, the live item keeps serving the last tested build and the candidate stays in the library for inspection. The next build removes stale candidates before it starts. Local builds leave the suffix empty and publish straight to the live name, as before.
+
+To roll back to the previous build by hand:
+
+```bash
+govc library.update -n ubuntu-2404-server-bad /Packer-ISOs/ubuntu-2404-server
+govc library.update -n ubuntu-2404-server     /Packer-ISOs/ubuntu-2404-server-previous
+```
+
 > OVF items are used (`ovf = true`) precisely because VM-template library items **cannot** be updated — a same-name re-import would fail. The build VM is **not** destroyed (`destroy` is left at its default) since it still becomes the inventory template.
 
-Because publishing is now on by default, the build user needs **Add / Update library item** on the target library (`Packer-ISOs` by default) — see [docs/operations.md → vSphere privileges](docs/operations.md#vsphere).
+Because publishing is now on by default, the build user needs **Add / Update / Delete library item** on the target library (Delete is for the CI promote and stale-candidate cleanup) (`Packer-ISOs` by default) — see [docs/operations.md → vSphere privileges](docs/operations.md#vsphere).
 
 ---
 
