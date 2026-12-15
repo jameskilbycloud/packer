@@ -14,6 +14,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   apt-get calls, so `apt-get upgrade` exited 100 with "Could not get lock
   /var/lib/dpkg/lock-frontend" (26.04 desktop, run 49489224210). Every
   apt-get now passes `-o DPkg::Lock::Timeout=600` and waits for the lock.
+- **`upload-isos.sh` labelled 26.04 as "Plucky Puffin"** (that's 25.04).
+  The log heading now says "Resolute Raccoon".
 
 ## [2.0.0] — 2026-12-04
 

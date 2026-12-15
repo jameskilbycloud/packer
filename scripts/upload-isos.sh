@@ -94,7 +94,7 @@ declare -A ISO_BASE_URL=(
 declare -A ISO_LABEL=(
   [2204]="Ubuntu 22.04 LTS (Jammy Jellyfish)"
   [2404]="Ubuntu 24.04 LTS (Noble Numbat)"
-  [2604]="Ubuntu 26.04 LTS (Plucky Puffin)"
+  [2604]="Ubuntu 26.04 LTS (Resolute Raccoon)"
 )
 
 # ── Extras catalogue (opt-in via EXTRA_ISOS) ───────────────────────────────────
