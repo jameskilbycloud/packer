@@ -6,6 +6,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Builds could fail on an apt lock race during provisioning.**
+  `setup.sh`, `desktop.sh` and `vmtools.sh` checked once that the dpkg
+  lock was free, but apt-daily / unattended-upgrades could take it between
+  apt-get calls, so `apt-get upgrade` exited 100 with "Could not get lock
+  /var/lib/dpkg/lock-frontend" (26.04 desktop, run 49489224210). Every
+  apt-get now passes `-o DPkg::Lock::Timeout=600` and waits for the lock.
+
 ## [2.0.0] — 2026-12-04
 
 Major version because of the two breaking changes below: ISOs must now live

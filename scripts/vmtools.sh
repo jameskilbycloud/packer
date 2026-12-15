@@ -12,11 +12,18 @@ while fuser /var/lib/dpkg/lock-frontend >/dev/null 2>&1; do
   sleep 2
 done
 
+# The loop above only proves the lock is free at one instant: apt-daily /
+# unattended-upgrades can grab it between our apt-get calls (seen on a
+# 26.04 desktop build, run 49489224210: "Could not get lock
+# /var/lib/dpkg/lock-frontend ... held by process 1382 (apt-get)", exit 100).
+# DPkg::Lock::Timeout makes every apt-get below wait up to 10 min instead.
+APT_LOCK_WAIT=(-o DPkg::Lock::Timeout=600)
+
 # Install open-vm-tools if not already present (autoinstall should have done this)
 if ! dpkg -l open-vm-tools 2>/dev/null | grep -q '^ii'; then
   echo "==> open-vm-tools not found — installing..."
-  apt-get update -y
-  DEBIAN_FRONTEND=noninteractive apt-get install -y open-vm-tools
+  apt-get "${APT_LOCK_WAIT[@]}" update -y
+  DEBIAN_FRONTEND=noninteractive apt-get "${APT_LOCK_WAIT[@]}" install -y open-vm-tools
 else
   echo "==> open-vm-tools is already installed."
 fi
@@ -25,7 +32,7 @@ fi
 if dpkg -l gdm3 2>/dev/null | grep -q '^ii'; then
   if ! dpkg -l open-vm-tools-desktop 2>/dev/null | grep -q '^ii'; then
     echo "==> Desktop environment detected — installing open-vm-tools-desktop..."
-    DEBIAN_FRONTEND=noninteractive apt-get install -y open-vm-tools-desktop
+    DEBIAN_FRONTEND=noninteractive apt-get "${APT_LOCK_WAIT[@]}" install -y open-vm-tools-desktop
   else
     echo "==> open-vm-tools-desktop is already installed."
   fi

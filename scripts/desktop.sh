@@ -14,12 +14,19 @@ while fuser /var/lib/dpkg/lock-frontend >/dev/null 2>&1; do
   sleep 2
 done
 
+# The loop above only proves the lock is free at one instant: apt-daily /
+# unattended-upgrades can grab it between our apt-get calls (seen on a
+# 26.04 desktop build, run 49489224210: "Could not get lock
+# /var/lib/dpkg/lock-frontend ... held by process 1382 (apt-get)", exit 100).
+# DPkg::Lock::Timeout makes every apt-get below wait up to 10 min instead.
+APT_LOCK_WAIT=(-o DPkg::Lock::Timeout=600)
+
 # setup.sh cleans /var/lib/apt/lists/* at the end — refresh before installing.
 echo "==> Updating package index..."
-apt-get update -y
+apt-get "${APT_LOCK_WAIT[@]}" update -y
 
 echo "==> Installing desktop packages..."
-DEBIAN_FRONTEND=noninteractive apt-get install -y \
+DEBIAN_FRONTEND=noninteractive apt-get "${APT_LOCK_WAIT[@]}" install -y \
   ubuntu-desktop-minimal \
   open-vm-tools-desktop
 
