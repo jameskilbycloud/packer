@@ -64,7 +64,15 @@ goss \
 # ── Clean up so the binary and spec don't ship in the template ──
 echo ""
 echo "==> Cleaning up goss artefacts..."
-rm -f "${GOSS_BIN}" "${GOSS_SPEC}"
+rm -f "${GOSS_BIN}"
+# Remove the whole upload directory, not just GOSS_SPEC: desktop builds upload
+# server.yaml alongside desktop.yaml, and that file used to ship in the
+# template. Only wipe directories we know are ours.
+spec_dir=$(dirname "${GOSS_SPEC}")
+case "${spec_dir}" in
+  /tmp/goss|/var/tmp/goss) rm -rf "${spec_dir}" ;;
+  *) rm -f "${GOSS_SPEC}" ;;
+esac
 
 if [[ ${rc} -eq 0 ]]; then
   echo "==> goss-validate.sh complete — all assertions passed."
