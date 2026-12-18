@@ -67,7 +67,7 @@ echo ""
 # of plain text ("true" / "false"). We avoid `govc vm.info -json` because its
 # JSON shape has changed across govc versions and silently mis-classified
 # valid templates as non-templates.
-matches=$(govc find . -type m -name "${NAME_PATTERN}" 2>/dev/null || true)
+matches=$(govc find "/${GOVC_DATACENTER}" -type m -name "${NAME_PATTERN}" 2>/dev/null || true)
 if [[ -z "${matches}" ]]; then
   echo "No items matching '${NAME_PATTERN}' — nothing to prune."
   exit 0
@@ -169,7 +169,7 @@ else
     echo "  ⚠️  Could not compute a cutoff date — skipping quarantine retention this run."
   else
     echo "  Cutoff: quarantined templates dated before ${cutoff} are eligible for deletion."
-    q_matches=$(govc find . -type m -name "*-quarantined-*" 2>/dev/null || true)
+    q_matches=$(govc find "/${GOVC_DATACENTER}" -type m -name "*-quarantined-*" 2>/dev/null || true)
     if [[ -z "${q_matches}" ]]; then
       echo "  No quarantined templates found."
     else
