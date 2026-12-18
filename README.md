@@ -227,6 +227,24 @@ vCenter credentials and the Content Library backing datastore come from the GitH
 
 All builds use the **live-server ISO** for both server and desktop images. The desktop environment (`ubuntu-desktop-minimal`) is installed by the `desktop.sh` provisioner after the OS install completes — there is no separate desktop ISO to manage.
 
+### Windows evaluation ISOs (opt-in)
+
+Pick Windows ISOs the same way as Ubuntu: set the `windows_versions` workflow input (or `WINDOWS_VERSIONS` locally) to a space-separated list, or `all`. It's blank by default.
+
+| Version | ISO |
+|---|---|
+| `2025` | Windows Server 2025 Evaluation |
+| `2022` | Windows Server 2022 Evaluation |
+| `2019` | Windows Server 2019 Evaluation |
+| `11` | Windows 11 Enterprise Evaluation |
+
+```text
+windows_versions: 2025 2022
+windows_versions: all
+```
+
+Each version is shorthand for its `windows-*-eval` slug in the extras catalogue below, so the two inputs can be mixed and a slug requested both ways is uploaded once. The links always serve Microsoft's latest Evaluation Center ISO, which comes with no checksum. An item already in the library is skipped, so delete it in vSphere to pull a newer refresh. Windows ISOs are 5–9 GB each.
+
 ### Extras catalogue (opt-in)
 
 The uploader can also seed the same Content Library with non-Ubuntu homelab ISOs — useful when you want a single library that holds every distro you might clone a one-off VM from, not just the Packer build sources. Curated from Michael Cade's [iso_contentlib.sh](https://github.com/MichaelCade/2025-vSphere-Homelab/blob/main/iso_contentlib.sh).

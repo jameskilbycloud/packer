@@ -24,6 +24,9 @@
 #   Or override any variable inline:
 #   CONTENT_LIBRARY=MyISOs UBUNTU_VERSIONS="2404" ./scripts/upload-isos.sh
 #
+#   Pull Windows evaluation ISOs by version, the same way as Ubuntu:
+#   WINDOWS_VERSIONS="2025 11" ./scripts/upload-isos.sh
+#
 #   Pull a few extra OSes alongside Ubuntu:
 #   EXTRA_ISOS="debian-13 rocky-9 alpine-3.21" ./scripts/upload-isos.sh
 #
@@ -38,7 +41,11 @@
 #   GOVC_DATACENTER   — vSphere datacenter name               (required)
 #   LIBRARY_DATASTORE — Datastore that backs the library      (required)
 #   CONTENT_LIBRARY   — Content Library name                  (default: Packer-ISOs)
-#   UBUNTU_VERSIONS   — Space-separated versions to process   (default: 2204 2404 2604)
+#   UBUNTU_VERSIONS   — Space-separated versions to process   (default: 2204 2404 2604;
+#                       set it blank for none)
+#   WINDOWS_VERSIONS  — Space-separated Windows versions, or  (default: "")
+#                       "all": 2025 2022 2019 (Server), 11.
+#                       Shorthand for the windows-* extras slugs.
 #   EXTRA_ISOS        — Space-separated slugs from the extras (default: "")
 #                       catalogue, or "all". Run with no args
 #                       and see the summary for the slug list.
@@ -74,7 +81,10 @@ export GOVC_INSECURE="${GOVC_INSECURE:-false}"
 
 # ── Optional configuration ─────────────────────────────────────────────────────
 CONTENT_LIBRARY="${CONTENT_LIBRARY:-Packer-ISOs}"
-UBUNTU_VERSIONS="${UBUNTU_VERSIONS:-2204 2404 2604}"
+# Unset → all three; set but blank → none (so a Windows-only workflow run with
+# a blank ubuntu_versions input doesn't pull every Ubuntu ISO as well).
+UBUNTU_VERSIONS="${UBUNTU_VERSIONS-2204 2404 2604}"
+WINDOWS_VERSIONS="${WINDOWS_VERSIONS:-}"
 EXTRA_ISOS="${EXTRA_ISOS:-}"
 DOWNLOAD_DIR="${DOWNLOAD_DIR:-/var/tmp/packer-isos}"
 KEEP_DOWNLOADS="${KEEP_DOWNLOADS:-false}"
@@ -263,6 +273,15 @@ EXTRA_ORDER=(
   windows-server-2025-eval windows-server-2022-eval windows-server-2019-eval
   windows-11-enterprise-eval
 )
+
+# WINDOWS_VERSIONS → extras slug. Order is the order for WINDOWS_VERSIONS="all".
+declare -A WINDOWS_SLUG=(
+  [2025]="windows-server-2025-eval"
+  [2022]="windows-server-2022-eval"
+  [2019]="windows-server-2019-eval"
+  [11]="windows-11-enterprise-eval"
+)
+WINDOWS_ORDER=(2025 2022 2019 11)
 
 declare -A BUILD_STATUS=()
 declare -A EXTRA_STATUS=()
@@ -693,19 +712,34 @@ process_extra() {
   EXTRA_STATUS[${slug}]="IMPORTED"
 }
 
-# Expands "all" into EXTRA_ORDER, leaves explicit slug lists untouched, and
-# trims duplicates so a user passing the same slug twice doesn't get two
-# library-exists checks. Sets EXTRA_SELECTED as the final ordered list.
+# Expands WINDOWS_VERSIONS into their windows-* slugs (first), then EXTRA_ISOS
+# ("all" → EXTRA_ORDER, explicit slug lists untouched), and trims duplicates so
+# a slug requested both ways doesn't get two library-exists checks. Sets
+# EXTRA_SELECTED as the final ordered list. Returns 1 on an unknown Windows
+# version so a typo fails fast, before any vSphere round-trip.
 resolve_extras_selection() {
   EXTRA_SELECTED=()
-  [[ -z "${EXTRA_ISOS}" ]] && return 0
 
-  local requested=()
-  if [[ "${EXTRA_ISOS}" == "all" ]]; then
-    requested=("${EXTRA_ORDER[@]}")
+  local requested=() versions=() version
+  if [[ "${WINDOWS_VERSIONS}" == "all" ]]; then
+    versions=("${WINDOWS_ORDER[@]}")
   else
     # shellcheck disable=SC2206
-    requested=( ${EXTRA_ISOS} )
+    versions=( ${WINDOWS_VERSIONS} )
+  fi
+  for version in "${versions[@]}"; do
+    if [[ -z "${WINDOWS_SLUG[${version}]:-}" ]]; then
+      error "Unknown Windows version: '${version}'. Valid: ${WINDOWS_ORDER[*]} (or all)"
+      return 1
+    fi
+    requested+=("${WINDOWS_SLUG[${version}]}")
+  done
+
+  if [[ "${EXTRA_ISOS}" == "all" ]]; then
+    requested+=("${EXTRA_ORDER[@]}")
+  elif [[ -n "${EXTRA_ISOS}" ]]; then
+    # shellcheck disable=SC2206
+    requested+=( ${EXTRA_ISOS} )
   fi
 
   local seen=()
@@ -861,14 +895,15 @@ main() {
   echo ""
   echo -e "${BOLD}Packer ISO Uploader — vSphere Content Library${RESET}"
   echo -e "Ubuntu versions : ${UBUNTU_VERSIONS:-(none)}"
+  echo -e "Windows versions: ${WINDOWS_VERSIONS:-(none)}"
   echo -e "Extra ISOs      : ${EXTRA_ISOS:-(none)}"
   echo ""
 
   # Resolve extras up-front so prerequisites can size disk correctly and
-  # bad slugs fail fast — before we spend time on vSphere round-trips.
-  resolve_extras_selection
-  if [[ -n "${EXTRA_ISOS}" && ${#EXTRA_SELECTED[@]} -eq 0 ]]; then
-    error "EXTRA_ISOS was set but resolved to an empty selection."
+  # bad slugs / Windows versions fail fast — before any vSphere round-trips.
+  resolve_extras_selection || exit 1
+  if [[ -n "${EXTRA_ISOS// }${WINDOWS_VERSIONS// }" && ${#EXTRA_SELECTED[@]} -eq 0 ]]; then
+    error "EXTRA_ISOS / WINDOWS_VERSIONS were set but resolved to an empty selection."
     exit 1
   fi
 
