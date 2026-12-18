@@ -8,6 +8,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **`windows_versions` input on `upload-isos.yml`** (`WINDOWS_VERSIONS` in
+  `scripts/upload-isos.sh`). Choose Windows evaluation ISOs by version, the
+  same way as `ubuntu_versions`: any of `2025 2022 2019 11`, or `all`. Each
+  maps to its `windows-*-eval` extras slug. It's blank by default, so the
+  automatic `check-iso-updates` dispatch still uploads Ubuntu only. An
+  unknown version fails before any vSphere call.
+
 - **`scripts/download.sh` and `scripts/download.ps1`** download a guest OS
   ISO to the local machine and verify its checksum, from a menu or from
   flags (`--auto-continue` for scripts). Adapted from `download.sh` in
@@ -45,6 +52,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   user now also needs **Delete library item** on the template library.
 
 ### Fixed
+
+- **A blank `ubuntu_versions` uploaded every Ubuntu ISO.** The
+  `upload-isos.yml` form says "blank for none", but `upload-isos.sh` used
+  `${UBUNTU_VERSIONS:-…}`, which treats blank like unset and fell back to all
+  three. A blank value now means none; leaving it unset (local runs) still
+  means all three.
 
 - **Builds could fail on an apt lock race during provisioning.**
   `setup.sh`, `desktop.sh` and `vmtools.sh` checked once that the dpkg

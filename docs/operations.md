@@ -497,6 +497,8 @@ The dump header line `--- govc guest.run rc=N, output bytes=M ---` tells you whe
 ```text
 workflow_dispatch inputs:
   ubuntu_versions  → "2204 2404 2604" (default) or any subset
+  windows_versions → "" (default), any of "2025 2022 2019 11", or "all"
+  extra_isos       → "" (default), extras slugs, or "all"
   content_library  → "Packer-ISOs" (default)
   download_dir     → "/var/tmp/packer-isos" (default)
   keep_downloads   → false | true

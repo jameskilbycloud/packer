@@ -10,6 +10,13 @@ on:
         required: false
         default: "2204 2404 2604"
 
+      # Blank by default: check-iso-updates.yml auto-dispatches this workflow
+      # with only ubuntu_versions set, and must not pull ~25 GB of Windows.
+      windows_versions:
+        description: 'Windows evaluation ISOs to upload (space-separated from 2025 2022 2019 11, or "all", blank for none)'
+        required: false
+        default: ""
+
       extra_isos:
         description: 'Extras catalogue (space-separated slugs, or "all", or blank). See scripts/upload-isos.sh.'
         required: false
@@ -126,6 +133,7 @@ jobs:
           LIBRARY_DATASTORE:  ${{ secrets.VSPHERE_ISO_LIBRARY_DATASTORE }}
           CONTENT_LIBRARY:    ${{ github.event.inputs.content_library }}
           UBUNTU_VERSIONS:    ${{ github.event.inputs.ubuntu_versions }}
+          WINDOWS_VERSIONS:   ${{ github.event.inputs.windows_versions }}
           EXTRA_ISOS:         ${{ github.event.inputs.extra_isos }}
           KEEP_DOWNLOADS:     ${{ github.event.inputs.keep_downloads }}
           SKIP_CHECKSUM:      ${{ github.event.inputs.skip_checksum }}
