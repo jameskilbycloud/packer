@@ -58,7 +58,7 @@ GUEST_VALIDATE='C:\Windows\Temp\smoke-validate.ps1'
 # Same approach as smoke-test.sh: newest match (zero-padded YYYYMMDD suffix,
 # so reverse lexical order is newest first) whose config.template is true.
 echo "==> Locating newest template matching '${TEMPLATE_PATTERN}'..."
-matches=$(govc find . -type m -name "${TEMPLATE_PATTERN}" 2>/dev/null || true)
+matches=$(govc find "/${GOVC_DATACENTER}" -type m -name "${TEMPLATE_PATTERN}" 2>/dev/null || true)
 template=""
 while IFS= read -r p; do
   [[ -z "${p}" ]] && continue
@@ -122,7 +122,8 @@ fi
 [[ -n "${VSPHERE_FOLDER}" ]] && clone_args+=(-folder "${VSPHERE_FOLDER}")
 [[ -n "${VSPHERE_DATASTORE:-}" ]] && clone_args+=(-ds "${VSPHERE_DATASTORE}")
 
-# vm.clone needs an absolute inventory path; govc find returns ./vm/...
+# The find above returns absolute paths; this fallback keeps vm.clone working
+# if a relative ./vm/... path (from `govc find .`) ever reaches here.
 if [[ "${template}" == /* ]]; then
   template_src="${template}"
 else
