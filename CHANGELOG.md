@@ -6,6 +6,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **`scripts/download.sh` and `scripts/download.ps1`** download a guest OS
+  ISO to the local machine and verify its checksum, from a menu or from
+  flags (`--auto-continue` for scripts). Adapted from `download.sh` in
+  vmware/packer-examples-for-vsphere (BSD-2-Clause), reading a new
+  `scripts/iso-catalog.json` (Ubuntu Server 22.04 / 24.04 / 26.04, and the
+  Windows Server 2025 / 2022 / 2019 and Windows 11 Enterprise evaluations).
+  Windows support: the bash script runs under Git Bash, MSYS2, Cygwin and
+  WSL (it strips CRLFs from native `jq.exe`, accepts `C:\` paths, and
+  falls back to PowerShell `Get-FileHash` or `certutil` for checksums).
+  The PowerShell twin needs neither bash nor jq. ISOs land in the
+  gitignored `iso/`.
+
 ### Changed
 
 - **Content Library items are only replaced after the smoke test passes.**

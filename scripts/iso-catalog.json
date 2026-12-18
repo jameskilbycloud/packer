@@ -1,0 +1,145 @@
+{
+  "project": {
+    "name": "Packer Ubuntu Templates for vSphere",
+    "description": "Guest operating system ISOs that scripts/download.sh and scripts/download.ps1 can download and verify. Keep the Ubuntu filenames in step with scripts/upload-isos.sh; scripts/check-iso-updates.sh --apply rewrites both."
+  },
+  "settings": {
+    "iso_base_path": "../iso",
+    "rename_iso": false,
+    "cleanup_failed_iso_verification": true,
+    "download_logging_enabled": false,
+    "download_logging_path": "",
+    "download_logging_filename": "download.log"
+  },
+  "os": [
+    {
+      "name": "Linux",
+      "description": "Linux",
+      "distributions": [
+        {
+          "name": "ubuntu-server",
+          "description": "Ubuntu Server",
+          "versions": {
+            "26.04": [
+              {
+                "version": "26-04-LTS",
+                "architectures": [
+                  {
+                    "architecture": "amd64",
+                    "download_link": "https://releases.ubuntu.com/26.04/ubuntu-26.04.1-live-server-amd64.iso",
+                    "checksum_algorithm": "sha256",
+                    "checksum": "https://releases.ubuntu.com/26.04/SHA256SUMS"
+                  }
+                ]
+              }
+            ],
+            "24.04": [
+              {
+                "version": "24-04-LTS",
+                "architectures": [
+                  {
+                    "architecture": "amd64",
+                    "download_link": "https://releases.ubuntu.com/24.04/ubuntu-24.04.5-live-server-amd64.iso",
+                    "checksum_algorithm": "sha256",
+                    "checksum": "https://releases.ubuntu.com/24.04/SHA256SUMS"
+                  }
+                ]
+              }
+            ],
+            "22.04": [
+              {
+                "version": "22-04-LTS",
+                "architectures": [
+                  {
+                    "architecture": "amd64",
+                    "download_link": "https://releases.ubuntu.com/22.04/ubuntu-22.04.5-live-server-amd64.iso",
+                    "checksum_algorithm": "sha256",
+                    "checksum": "https://releases.ubuntu.com/22.04/SHA256SUMS"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Windows",
+      "description": "Microsoft Windows",
+      "types": [
+        {
+          "type": "server",
+          "description": "Windows Server",
+          "versions": {
+            "2025": [
+              {
+                "version": "2025",
+                "architectures": [
+                  {
+                    "architecture": "amd64",
+                    "download_link": "https://go.microsoft.com/fwlink/?linkid=2345730&clcid=0x409&culture=en-us&country=us",
+                    "filename": "windows-server-2025-evaluation.iso",
+                    "checksum_algorithm": "sha256",
+                    "checksum": "",
+                    "comments": "Evaluation. The Evaluation Center publishes no checksum, so set one here to verify."
+                  }
+                ]
+              }
+            ],
+            "2022": [
+              {
+                "version": "2022",
+                "architectures": [
+                  {
+                    "architecture": "amd64",
+                    "download_link": "https://go.microsoft.com/fwlink/p/?LinkID=2195280&clcid=0x409&culture=en-us&country=US",
+                    "filename": "windows-server-2022-evaluation.iso",
+                    "checksum_algorithm": "sha256",
+                    "checksum": "",
+                    "comments": "Evaluation"
+                  }
+                ]
+              }
+            ],
+            "2019": [
+              {
+                "version": "2019",
+                "architectures": [
+                  {
+                    "architecture": "amd64",
+                    "download_link": "https://go.microsoft.com/fwlink/p/?LinkID=2195167&clcid=0x409&culture=en-us&country=US",
+                    "filename": "windows-server-2019-evaluation.iso",
+                    "checksum_algorithm": "sha256",
+                    "checksum": "",
+                    "comments": "Evaluation"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "type": "desktop",
+          "description": "Windows Desktop",
+          "versions": {
+            "11": [
+              {
+                "version": "11",
+                "architectures": [
+                  {
+                    "architecture": "amd64",
+                    "download_link": "https://go.microsoft.com/fwlink/?linkid=2334167&clcid=0x409&culture=en-us&country=us",
+                    "filename": "windows-desktop-11-enterprise-evaluation.iso",
+                    "checksum_algorithm": "sha256",
+                    "checksum": "",
+                    "comments": "Enterprise Evaluation"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

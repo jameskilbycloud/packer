@@ -43,3 +43,6 @@ build-metrics-*.json
 screenshots-*/
 smoke-screenshots-*/
 docs/presentation-outline.md
+
+# ISOs fetched by scripts/download.sh / download.ps1 (settings.iso_base_path)
+/iso/
