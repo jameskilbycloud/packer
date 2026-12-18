@@ -20,8 +20,12 @@
 # the network and the IP Packer is waiting for).
 #
 # Boot — Windows ISOs on EFI show "Press any key to boot from CD or DVD" for a
-# few seconds. The boot command presses Space a few times to catch it; extra
-# presses after Setup starts are ignored.
+# few seconds. The boot command presses Space a few times to catch it. The
+# presses that land after it reach the ISO's Windows Boot Manager menu
+# ("Windows Setup [EMS Enabled]"), and any key there stops its countdown, so
+# the VM would sit at the menu until ip_wait_timeout. The final Enter starts
+# the highlighted Windows Setup entry; if the menu has already moved on, the
+# Enter arrives while WinPE loads and is ignored.
 #
 # Sequence — Setup installs unattended (~10-15 min) → first automatic logon
 # runs bootstrap.ps1 (Tools, then WinRM) → Packer connects over WinRM →
@@ -111,7 +115,7 @@ source "vsphere-iso" "windows-server-2025-standard" {
 
   boot_order   = "disk,cdrom"
   boot_wait    = "2s"
-  boot_command = ["<spacebar><wait1><spacebar><wait1><spacebar><wait1><spacebar><wait1><spacebar>"]
+  boot_command = ["<spacebar><wait1><spacebar><wait1><spacebar><wait1><spacebar><wait1><spacebar><wait3><enter>"]
 
   # No IP until bootstrap.ps1 installs Tools (after Setup, ~15-25 min).
   ip_wait_timeout   = "60m"
