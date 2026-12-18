@@ -105,6 +105,12 @@ declare -A ISO_LABEL=(
 # file) a checksum URL. Entries with an empty checksum URL download without
 # verification — the script logs a clear warning when that happens.
 #
+# The Windows entries use Microsoft's go.microsoft.com/fwlink links, which
+# redirect to the current Evaluation Center ISO, so a new refresh needs no edit
+# here. Keep their URLs and filenames in step with scripts/iso-catalog.json.
+# The filenames are fixed, so an item already in the library is skipped: delete
+# it in vSphere to pull a newer refresh. Microsoft publishes no checksums.
+#
 # To add a new ISO: append to all four arrays under a fresh slug. To remove
 # one: delete its line in each array. EXTRA_ISOS="all" iterates the slug
 # list in EXTRA_ORDER below.
@@ -139,7 +145,6 @@ declare -A EXTRA_FILENAME=(
   [windows-server-2022-eval]="windows-server-2022-eval.iso"
   [windows-server-2019-eval]="windows-server-2019-eval.iso"
   [windows-11-enterprise-eval]="windows-11-enterprise-eval.iso"
-  [windows-10-enterprise-eval]="windows-10-enterprise-eval.iso"
 )
 
 declare -A EXTRA_URL=(
@@ -169,11 +174,10 @@ declare -A EXTRA_URL=(
   [linuxmint-22.1]="https://mirrors.cicku.me/linuxmint/iso/stable/22.1/linuxmint-22.1-cinnamon-64bit.iso"
   [solus-budgie]="https://downloads.getsol.us/isos/2025-01-26/Solus-Budgie-Release-2025-01-26.iso"
   [tinycore-15]="https://distro.ibiblio.org/tinycorelinux/15.x/x86/release/CorePlus-current.iso"
-  [windows-server-2025-eval]="https://software-static.download.prss.microsoft.com/dbazure/998969d5-f34g-4e03-ac9d-1f9786c66749/26100.32230.260111-0550.lt_release_svc_refresh_SERVER_EVAL_x64FRE_en-us.iso"
-  [windows-server-2022-eval]="https://software-static.download.prss.microsoft.com/sg/download/888969d5-f34g-4e03-ac9d-1f9786c66749/SERVER_EVAL_x64FRE_en-us.iso"
-  [windows-server-2019-eval]="https://software-static.download.prss.microsoft.com/dbazure/988969d5-f34g-4e03-ac9d-1f9786c66749/17763.3650.221105-1748.rs5_release_svc_refresh_SERVER_EVAL_x64FRE_en-us.iso"
-  [windows-11-enterprise-eval]="https://software-static.download.prss.microsoft.com/dbazure/888969d5-f34g-4e03-ac9d-1f9786c66749/22631.2428.231001-0608.23H2_NI_RELEASE_SVC_REFRESH_CLIENTENTERPRISEEVAL_OEMRET_x64FRE_en-us.iso"
-  [windows-10-enterprise-eval]="https://software-static.download.prss.microsoft.com/dbazure/988969d5-f34g-4e03-ac9d-1f9786c66750/19045.2006.220908-0225.22h2_release_svc_refresh_CLIENTENTERPRISEEVAL_OEMRET_x64FRE_en-us.iso"
+  [windows-server-2025-eval]="https://go.microsoft.com/fwlink/?linkid=2345730&clcid=0x409&culture=en-us&country=us"
+  [windows-server-2022-eval]="https://go.microsoft.com/fwlink/p/?LinkID=2195280&clcid=0x409&culture=en-us&country=US"
+  [windows-server-2019-eval]="https://go.microsoft.com/fwlink/p/?LinkID=2195167&clcid=0x409&culture=en-us&country=US"
+  [windows-11-enterprise-eval]="https://go.microsoft.com/fwlink/?linkid=2334167&clcid=0x409&culture=en-us&country=us"
 )
 
 declare -A EXTRA_LABEL=(
@@ -203,11 +207,10 @@ declare -A EXTRA_LABEL=(
   [linuxmint-22.1]="Linux Mint 22.1 (Cinnamon, 64-bit)"
   [solus-budgie]="Solus Budgie (2025-01-26)"
   [tinycore-15]="Tiny Core Linux 15.x (CorePlus, current)"
-  [windows-server-2025-eval]="Windows Server 2025 Evaluation (x64)"
-  [windows-server-2022-eval]="Windows Server 2022 Evaluation (x64)"
-  [windows-server-2019-eval]="Windows Server 2019 Evaluation (x64)"
-  [windows-11-enterprise-eval]="Windows 11 Enterprise Evaluation (x64, 23H2)"
-  [windows-10-enterprise-eval]="Windows 10 Enterprise Evaluation (x64, 22H2)"
+  [windows-server-2025-eval]="Windows Server 2025 Evaluation (x64, latest)"
+  [windows-server-2022-eval]="Windows Server 2022 Evaluation (x64, latest)"
+  [windows-server-2019-eval]="Windows Server 2019 Evaluation (x64, latest)"
+  [windows-11-enterprise-eval]="Windows 11 Enterprise Evaluation (x64, latest)"
 )
 
 # Checksum URLs are populated only where the publisher exposes a SHA256SUMS
@@ -245,7 +248,6 @@ declare -A EXTRA_CHECKSUM_URL=(
   [windows-server-2022-eval]=""
   [windows-server-2019-eval]=""
   [windows-11-enterprise-eval]=""
-  [windows-10-enterprise-eval]=""
 )
 
 # Iteration order for EXTRA_ISOS="all". Newest / most-common first so a
@@ -259,7 +261,7 @@ EXTRA_ORDER=(
   kali-2026.1 parrot-7.2
   kubuntu-24.04 lubuntu-24.04 linuxmint-22.1 solus-budgie tinycore-15
   windows-server-2025-eval windows-server-2022-eval windows-server-2019-eval
-  windows-11-enterprise-eval windows-10-enterprise-eval
+  windows-11-enterprise-eval
 )
 
 declare -A BUILD_STATUS=()

@@ -22,6 +22,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Windows ISOs in the upload extras catalogue now track the latest
+  Evaluation Center release.** `upload-isos.sh` used direct links pinned to
+  old builds (Windows 11 was 23H2). It now uses Microsoft's
+  `go.microsoft.com/fwlink` links, the same ones `scripts/iso-catalog.json`
+  uses, so Windows 11 resolves to the current release (25H2 at the time of
+  writing). The download catalogue now uses the upload script's filenames
+  (`windows-*-eval.iso`), so both name the same Content Library items. The
+  `upload-isos.yml` download-dir hint said 2 GB per ISO; it now says Windows
+  ISOs need up to ~9 GB.
+
 - **Content Library items are only replaced after the smoke test passes.**
   Previously Packer overwrote the live library item (e.g.
   `ubuntu-2404-server`) during the build, before the clone smoke test ran,
@@ -44,6 +54,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   apt-get now passes `-o DPkg::Lock::Timeout=600` and waits for the lock.
 - **`upload-isos.sh` labelled 26.04 as "Plucky Puffin"** (that's 25.04).
   The log heading now says "Resolute Raccoon".
+
+### Removed
+
+- **`windows-10-enterprise-eval`** extras slug. Windows 10 is past end of
+  support and Microsoft has no always-latest link for its evaluation.
 
 ## [2.0.0] — 2026-12-04
 

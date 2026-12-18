@@ -1,7 +1,7 @@
 {
   "project": {
     "name": "Packer Ubuntu Templates for vSphere",
-    "description": "Guest operating system ISOs that scripts/download.sh and scripts/download.ps1 can download and verify. Keep the Ubuntu filenames in step with scripts/upload-isos.sh; scripts/check-iso-updates.sh --apply rewrites both."
+    "description": "Guest operating system ISOs that scripts/download.sh and scripts/download.ps1 can download and verify. Keep the Ubuntu filenames in step with scripts/upload-isos.sh (scripts/check-iso-updates.sh --apply rewrites both), and the Windows links and filenames in step with its extras catalogue, so both name the same Content Library items."
   },
   "settings": {
     "iso_base_path": "../iso",
@@ -78,7 +78,7 @@
                   {
                     "architecture": "amd64",
                     "download_link": "https://go.microsoft.com/fwlink/?linkid=2345730&clcid=0x409&culture=en-us&country=us",
-                    "filename": "windows-server-2025-evaluation.iso",
+                    "filename": "windows-server-2025-eval.iso",
                     "checksum_algorithm": "sha256",
                     "checksum": "",
                     "comments": "Evaluation. The Evaluation Center publishes no checksum, so set one here to verify."
@@ -93,7 +93,7 @@
                   {
                     "architecture": "amd64",
                     "download_link": "https://go.microsoft.com/fwlink/p/?LinkID=2195280&clcid=0x409&culture=en-us&country=US",
-                    "filename": "windows-server-2022-evaluation.iso",
+                    "filename": "windows-server-2022-eval.iso",
                     "checksum_algorithm": "sha256",
                     "checksum": "",
                     "comments": "Evaluation"
@@ -108,7 +108,7 @@
                   {
                     "architecture": "amd64",
                     "download_link": "https://go.microsoft.com/fwlink/p/?LinkID=2195167&clcid=0x409&culture=en-us&country=US",
-                    "filename": "windows-server-2019-evaluation.iso",
+                    "filename": "windows-server-2019-eval.iso",
                     "checksum_algorithm": "sha256",
                     "checksum": "",
                     "comments": "Evaluation"
@@ -129,7 +129,7 @@
                   {
                     "architecture": "amd64",
                     "download_link": "https://go.microsoft.com/fwlink/?linkid=2334167&clcid=0x409&culture=en-us&country=us",
-                    "filename": "windows-desktop-11-enterprise-evaluation.iso",
+                    "filename": "windows-11-enterprise-eval.iso",
                     "checksum_algorithm": "sha256",
                     "checksum": "",
                     "comments": "Enterprise Evaluation"
