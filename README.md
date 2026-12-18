@@ -68,6 +68,8 @@ packer/
 │
 ├── scripts/
 │   ├── upload-isos.sh              # Download ISOs → Content Library (called by upload-isos.yml)
+│   ├── download.sh / download.ps1  # Download + verify an ISO locally (menu or flags; bash or PowerShell)
+│   ├── iso-catalog.json            # ISO catalogue for download.sh / download.ps1
 │   ├── check-iso-updates.sh        # Detect new Ubuntu point releases; --apply rewrites refs
 │   ├── vsphere-preflight.sh        # Fast pre-build health check (vCenter, datastore, library)
 │   ├── lint-user-data.sh           # Render *-user-data.pkrtpl + `cloud-init schema` validate
@@ -256,6 +258,26 @@ Because the largest catalogue entries are full DVDs (~13 GB), the preflight disk
 Checksum URLs are populated only for distros that publish a SHA256SUMS file the script can parse (Debian family, Alpine sidecar, Kali, Kubuntu/Lubuntu). Other entries download without verification and the script logs a clear warning — same trade-off Cade's script makes.
 
 The Ubuntu point-release auto-detector (`check-iso-updates`) does **not** scan the extras catalogue — those slugs are pinned to specific releases and you bump them by editing the arrays in [`scripts/upload-isos.sh`](scripts/upload-isos.sh) when you want a newer build.
+
+### Downloading an ISO locally
+
+To fetch an ISO to your own machine without vCenter, for example to upload it by hand or keep a local copy, use `scripts/download.sh`. It is adapted from [`download.sh` in vmware/packer-examples-for-vsphere](https://github.com/vmware/packer-examples-for-vsphere/blob/develop/download.sh). It reads [`scripts/iso-catalog.json`](scripts/iso-catalog.json), which lists Ubuntu Server 22.04 / 24.04 / 26.04 and the Windows Server 2025 / 2022 / 2019 and Windows 11 Enterprise evaluations. It verifies checksums where the publisher has one, and saves ISOs under `iso/<os>/<dist>/<version>/<arch>/` (gitignored).
+
+```bash
+scripts/download.sh                      # menus
+scripts/download.sh --os Linux --dist "Ubuntu Server" --version 24.04 --auto-continue
+scripts/download.sh --os Windows --dist "Windows Server" --version 2025 --auto-continue
+scripts/download.sh --deps               # check jq / curl / checksum tools
+```
+
+**On Windows**, the same script runs under Git Bash, MSYS2, Cygwin or WSL. Install jq with `winget install jqlang.jq`. If you don't have bash, use the native PowerShell version: it takes the same options in PowerShell form and needs no jq:
+
+```powershell
+pwsh scripts/download.ps1
+pwsh scripts/download.ps1 -OS Windows -Dist "Windows Server" -Version 2025 -AutoContinue
+```
+
+The Microsoft Evaluation Center publishes no checksums, so the Windows ISOs download unverified with a warning. Put a SHA256 in the entry's `checksum` field to verify one. Both scripts exit 0 on success, 1 on a failed download or verification, and 2 on a usage error. A file already on disk that matches its checksum is not downloaded again.
 
 ---
 
