@@ -29,9 +29,14 @@
 #
 # Sequence — Setup installs unattended (~10-15 min) → first automatic logon
 # runs bootstrap.ps1 (Tools, then WinRM) → Packer connects over WinRM →
-# configure.ps1 → restart (Tools asked for one) → validate.ps1 → sysprep.ps1
-# as the shutdown command → template. Clones get a random hostname, keep the
-# Administrator password, and tighten WinRM on first boot.
+# configure.ps1 → restart (Tools asked for one) → validate.ps1 → cleanup.ps1
+# → sysprep.ps1 as the shutdown command → template. Clones get a random
+# hostname, keep the Administrator password, and tighten WinRM on first boot.
+#
+# The shutdown command only starts sysprep and returns. Sysprep /generalize
+# takes the network down, so any WinRM call still open when it does is lost
+# and Packer fails the build ("error sending shutdown command ... no route to
+# host"). Slow cleanup therefore runs earlier, as cleanup.ps1.
 #
 # Validation — scripts/windows/validate.ps1 is the Windows counterpart of
 # goss: -Mode Build here, -Mode Clone in the post-publish smoke test
@@ -164,6 +169,12 @@ build {
   }
   provisioner "powershell" {
     inline = ["& C:/Windows/Temp/packer-validate.ps1 -Mode Build -ExpectedTimezone '${var.windows_timezone}'; exit $LASTEXITCODE"]
+  }
+
+  # Cleanup and the clones' first-boot script. Empties C:\Windows\Temp, so it
+  # must run before the sysprep files below are uploaded there.
+  provisioner "powershell" {
+    scripts = ["${path.root}/scripts/windows/cleanup.ps1"]
   }
 
   # Staged for the shutdown_command, which runs after every provisioner.
