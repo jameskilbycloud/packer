@@ -94,7 +94,7 @@ GOSS_VALIDATE_SCRIPT="${REPO_ROOT}/scripts/goss-validate.sh"
 # changed its JSON shape (capitalisation + nesting), silently classifying
 # real templates as non-templates.
 echo "==> Locating newest template matching '${TEMPLATE_PATTERN}'..."
-matches=$(govc find . -type m -name "${TEMPLATE_PATTERN}" 2>/dev/null || true)
+matches=$(govc find "/${GOVC_DATACENTER}" -type m -name "${TEMPLATE_PATTERN}" 2>/dev/null || true)
 if [[ -z "${matches}" ]]; then
   echo "❌ No VMs match ${TEMPLATE_PATTERN}. Build likely didn't produce a"
   echo "   template — check the upstream build job."
@@ -405,11 +405,10 @@ fi
 [[ -n "${VSPHERE_FOLDER:-}" ]] && clone_args+=(-folder "${VSPHERE_FOLDER}")
 [[ -n "${VSPHERE_DATASTORE:-}" ]] && clone_args+=(-ds "${VSPHERE_DATASTORE}")
 
-# `govc find .` returns a root-relative inventory path (e.g. ./vm/packer/<name>).
-# `govc vm.info`/`object.collect` accept that form, but `vm.clone -vm` needs a
-# name or an *absolute* inventory path and fails to resolve the relative form
-# once the template lives in a subfolder (e.g. /vm/packer). Normalise to an
-# absolute inventory path so the clone source resolves regardless of folder.
+# The find above is rooted at "/${GOVC_DATACENTER}", so paths are already
+# absolute. `govc find .` would return ./vm/<folder>/<name>, which
+# `object.collect` accepts but `vm.clone -vm`, `vm.info` and `vm.destroy`
+# don't. The fallback below keeps working if a relative path ever reaches here.
 if [[ "${template}" == /* ]]; then
   template_src="${template}"
 else
