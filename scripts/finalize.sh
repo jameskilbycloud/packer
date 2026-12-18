@@ -56,4 +56,53 @@ rm -f "${pwauth_file}"
 # ssh-host-keygen.service regenerates them on first boot of each clone.
 # So no verification step here.
 
+# ── Template hygiene ─────────────────────────────────────────────────────────
+# Without this every clone inherits the build's login records, logs and shell
+# history. Mirrors the `clean` role in vmware/packer-examples-for-vsphere.
+#
+# Kept deliberately:
+#   /var/log/packer-build-info.json, /var/log/packer-package-list.txt
+#     — provenance snapshots asserted by goss and read on clones.
+#   /var/lib/cloud (cloud-init instance state)
+#     — `cloud-init clean` would make every clone run cloud-init's
+#       per-instance modules again (default-user creation, SSH host-key
+#       deletion racing our regen service, hostname), a behaviour change with
+#       datasource_list: [None]. Only cloud-init's LOGS are removed here.
+#
+# Runs before goss, so the goss SSH session and the shutdown add a handful of
+# fresh wtmp/journal lines after this point; that is unavoidable and harmless.
+echo "==> Clearing login records (truncated, not deleted — tools expect the files)..."
+for f in /var/log/wtmp /var/log/btmp /var/log/lastlog; do
+  if [[ -f "${f}" ]]; then : > "${f}"; fi
+done
+# Ubuntu 24.04+ moved lastlog to lastlog2's SQLite DB.
+rm -f /var/lib/lastlog/lastlog2.db
+
+echo "==> Removing build-time logs..."
+rm -f /var/log/auth.log* /var/log/syslog* /var/log/kern.log* \
+      /var/log/dpkg.log* /var/log/faillog /var/log/audit/audit.log* \
+      /var/log/cloud-init.log /var/log/cloud-init-output.log
+# Rotated/compressed leftovers anywhere under /var/log.
+find /var/log -type f \( -name '*.gz' -o -name '*.[0-9]' -o -name '*.old' \) -delete || true
+
+echo "==> Flushing the systemd journal..."
+if command -v journalctl >/dev/null 2>&1; then
+  journalctl --rotate >/dev/null 2>&1 || true
+  journalctl --vacuum-time=1s >/dev/null 2>&1 || true
+fi
+
+echo "==> Removing shell history..."
+rm -f /root/.bash_history
+if build_home=$(getent passwd "${BUILD_USERNAME}" | cut -d: -f6) && [[ -n "${build_home}" ]]; then
+  rm -f "${build_home}/.bash_history"
+fi
+
+echo "==> Emptying /tmp and /var/tmp..."
+# Packer's own uploaded provisioner script (this file) lives in /tmp; unlinking
+# it while bash is reading it is safe — the open file descriptor keeps it alive.
+# systemd-private-* are the live PrivateTmp mounts of running services; leave
+# them to systemd, which recreates them on every boot anyway.
+find /tmp /var/tmp -mindepth 1 -maxdepth 1 ! -name 'systemd-private-*' \
+  -exec rm -rf {} + 2>/dev/null || true
+
 echo "==> finalize.sh complete. Template will convert with build-only knobs removed."
