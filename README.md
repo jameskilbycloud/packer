@@ -253,7 +253,7 @@ Because the largest catalogue entries are full DVDs (~13 GB), the preflight disk
 | Minimal / niche | `alpine-3.21`, `arch`, `artix-plasma-dinit`, `nixos-24.11-plasma`, `nixos-24.11-gnome`, `tinycore-15`, `solus-budgie` |
 | Security | `kali-2026.1`, `parrot-7.2` |
 | Ubuntu spins | `kubuntu-24.04`, `lubuntu-24.04`, `linuxmint-22.1` |
-| Windows (eval) | `windows-server-2025-eval`, `windows-server-2022-eval`, `windows-server-2019-eval`, `windows-11-enterprise-eval`, `windows-10-enterprise-eval` |
+| Windows (eval) | `windows-server-2025-eval`, `windows-server-2022-eval`, `windows-server-2019-eval`, `windows-11-enterprise-eval` |
 
 Checksum URLs are populated only for distros that publish a SHA256SUMS file the script can parse (Debian family, Alpine sidecar, Kali, Kubuntu/Lubuntu). Other entries download without verification and the script logs a clear warning — same trade-off Cade's script makes.
 

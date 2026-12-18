@@ -21,7 +21,7 @@ on:
         default: "Packer-ISOs"
 
       download_dir:
-        description: "Runner path for ISO downloads (must have 2 GB free per ISO)"
+        description: "Runner path for ISO downloads (needs room for the largest ISO: ~3 GB Ubuntu, up to ~9 GB Windows)"
         required: false
         default: "/var/tmp/packer-isos"
 
@@ -66,7 +66,7 @@ jobs:
   upload-isos:
     name: Upload ISOs to vSphere Content Library
     runs-on: ${{ vars.RUNNER_LABEL || 'self-hosted' }}
-    timeout-minutes: 180              # ISOs are 1-2 GB each — allow time for download + upload
+    timeout-minutes: 180              # Ubuntu ISOs are 2-3 GB, Windows 5-9 GB; allow time for download + upload
 
     steps:
       - name: Checkout
