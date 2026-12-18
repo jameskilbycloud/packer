@@ -700,7 +700,7 @@ jobs:
               # FINAL attempt — that path falls through to the downstream
               # screenshot step, which grabs a PNG before "Destroy orphaned
               # VM" cleans up.
-              vms=$(govc find . -type m -name "${{ matrix.vm_glob }}" 2>/dev/null || true)
+              vms=$(govc find "/${GOVC_DATACENTER}" -type m -name "${{ matrix.vm_glob }}" 2>/dev/null || true)
               if [[ -n "${vms}" ]]; then
                 while IFS= read -r vm; do
                   [[ -z "${vm}" ]] && continue
@@ -745,7 +745,7 @@ jobs:
           mkdir -p "${SHOT_DIR}"
           echo "Searching for non-template VMs matching: ${NAME_PATTERN}"
 
-          vms=$(govc find . -type m -name "${NAME_PATTERN}" 2>/dev/null || true)
+          vms=$(govc find "/${GOVC_DATACENTER}" -type m -name "${NAME_PATTERN}" 2>/dev/null || true)
           if [[ -z "${vms}" ]]; then
             echo "No VMs found — nothing to screenshot."
             exit 0
@@ -806,7 +806,7 @@ jobs:
           # suffix on VM names.
           echo "Searching for orphaned VMs matching: ${NAME_PATTERN}"
 
-          vms=$(govc find . -type m -name "${NAME_PATTERN}" 2>/dev/null || true)
+          vms=$(govc find "/${GOVC_DATACENTER}" -type m -name "${NAME_PATTERN}" 2>/dev/null || true)
           if [[ -z "${vms}" ]]; then
             echo "No VMs found matching '${NAME_PATTERN}' — nothing to clean up."
             exit 0

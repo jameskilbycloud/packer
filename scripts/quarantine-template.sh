@@ -52,7 +52,7 @@ RUN_URL="${RUN_URL:-(unknown)}"
 # so re-runs of an already-quarantined template don't try to quarantine it
 # twice.
 echo "==> Locating newest live template matching '${TEMPLATE_PATTERN}'..."
-matches=$(govc find . -type m -name "${TEMPLATE_PATTERN}" 2>/dev/null || true)
+matches=$(govc find "/${GOVC_DATACENTER}" -type m -name "${TEMPLATE_PATTERN}" 2>/dev/null || true)
 if [[ -z "${matches}" ]]; then
   echo "⚠️  No VMs match '${TEMPLATE_PATTERN}' — nothing to quarantine."
   exit 0
