@@ -8,6 +8,27 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Windows Server 2025 Standard template** (`windows.pkr.hcl`), behind new
+  `2025-windows-server` / `all-windows` build targets. It's left out of `all`
+  and `all-servers` until proven on the lab. Rebuilt from the Windows code
+  removed in 0.9.0, with fixes for why it couldn't have built. The ISO now
+  comes from the Content Library item `upload-isos.sh` creates, as a fixed
+  path rather than a data source, so a missing Windows ISO can't fail the
+  Ubuntu builds. The PVSCSI driver is loaded from the VMware Tools ISO during
+  Setup. VMware Tools (and with it the vmxnet3 driver and the IP Packer
+  waits for) is installed at first logon, before WinRM. A boot command
+  answers "Press any key to boot from CD". It accepts Tools 13's `setup.exe`
+  and doesn't send a product key to evaluation media. New
+  `scripts/windows/validate.ps1` is the goss counterpart (`-Mode Build` in
+  the build, `-Mode Clone` in the new `scripts/smoke-test-windows.sh`, which
+  uses VMware Tools guest operations). Sysprep gives each clone a random
+  hostname, and a first-boot script turns off the build's WinRM basic auth
+  and unencrypted traffic and deletes the answer-file copies holding the
+  Administrator password. New optional secret `WINDOWS_ADMIN_PASSWORD`
+  (blank reuses `BUILD_PASSWORD`). The build workflow names jobs, Slack
+  messages and the promoted library item from a per-target `name`, counts a
+  WinRM timeout as retryable, and allows the smoke job 45 minutes.
+
 - **`windows_versions` input on `upload-isos.yml`** (`WINDOWS_VERSIONS` in
   `scripts/upload-isos.sh`). Choose Windows evaluation ISOs by version, the
   same way as `ubuntu_versions`: any of `2025 2022 2019 11`, or `all`. Each

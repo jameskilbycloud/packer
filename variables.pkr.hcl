@@ -255,3 +255,82 @@ variable "keyboard_layout" {
 # data.pkr.hcl, which match on an item-name glob and take the latest. A new
 # Ubuntu point release is picked up as soon as upload-isos.yml imports it, with
 # no variable to bump. See vsphere_iso_content_library above.
+
+# =============================================================================
+# Windows
+# =============================================================================
+# Used only by windows.pkr.hcl. Every variable has a default, so Ubuntu-only
+# runs and `packer validate` need none of them.
+
+variable "windows_admin_password" {
+  type        = string
+  description = "Password for the built-in Administrator account: used by Packer's WinRM connection during the build, and kept on the template so clones (and the smoke test) can log in. Leave empty to reuse build_password. Must meet Windows complexity rules."
+  default     = ""
+  sensitive   = true
+}
+
+variable "windows_timezone" {
+  type        = string
+  description = "Windows time zone ID (not the IANA name used by `timezone`), e.g. \"GMT Standard Time\", \"Eastern Standard Time\". List them with `tzutil /l`."
+  default     = "GMT Standard Time"
+}
+
+variable "windows_input_locale" {
+  type        = string
+  description = "Windows keyboard / input locale, e.g. en-GB, en-US."
+  default     = "en-GB"
+}
+
+variable "windows_server_cpu_count" {
+  type        = number
+  description = "Number of vCPUs for Windows Server images"
+  default     = 2
+}
+
+variable "windows_server_ram_mb" {
+  type        = number
+  description = "RAM in MB for Windows Server images"
+  default     = 4096
+}
+
+variable "windows_server_disk_gb" {
+  type        = number
+  description = "OS disk size in GB for Windows Server images"
+  default     = 60
+}
+
+variable "windows_server_2025_iso_path" {
+  type        = string
+  description = "Content Library path of the Windows Server 2025 install ISO, as <library>/<item>/<file>. Leave empty for the item scripts/upload-isos.sh creates (WINDOWS_VERSIONS=2025): <vsphere_iso_content_library>/windows-server-2025-eval/windows-server-2025-eval.iso."
+  default     = ""
+}
+
+variable "windows_server_2025_image_index" {
+  type        = number
+  description = "Image index in the ISO's install.wim. Server ISOs (evaluation and retail) order them: 1 Standard (Server Core), 2 Standard (Desktop Experience), 3 Datacenter (Server Core), 4 Datacenter (Desktop Experience)."
+  default     = 2
+
+  validation {
+    condition     = contains([1, 2, 3, 4], var.windows_server_2025_image_index)
+    error_message = "The windows_server_2025_image_index must be 1-4: 1 Standard Core, 2 Standard Desktop Experience, 3 Datacenter Core, 4 Datacenter Desktop Experience."
+  }
+}
+
+variable "windows_server_2025_product_key" {
+  type        = string
+  description = "Product key passed to Windows Setup. Leave empty for evaluation media, which needs none and rejects retail / KMS keys. For retail media, use the edition's KMS client setup key."
+  default     = ""
+  sensitive   = true
+}
+
+variable "windows_server_2025_guest_os_type" {
+  type        = string
+  description = "vSphere guest OS identifier. windows2022srvNext_64Guest is Windows Server 2025 (vSphere 8.0 U2+, hardware version 21); use windows2019srvNext_64Guest on older vCenters."
+  default     = "windows2022srvNext_64Guest"
+}
+
+variable "windows_vmtools_iso_path" {
+  type        = string
+  description = "VMware Tools for Windows ISO, mounted as a second CD-ROM. Setup loads the PVSCSI storage driver from it, and first logon installs Tools from it (which brings the vmxnet3 network driver). The default is the copy bundled with ESXi; to use a Content Library copy instead, give <library>/<item>/<file>."
+  default     = "[] /vmimages/tools-isoimages/windows.iso"
+}

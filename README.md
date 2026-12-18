@@ -61,10 +61,13 @@ packer/
 ├── locals.pkr.hcl                  # Shared locals: build_date, ssh_timeout
 │
 ├── ubuntu.pkr.hcl                  # All 3 LTS releases (server + desktop sources + builds)
+├── windows.pkr.hcl                 # Windows Server 2025 Standard (source + build)
 │
 ├── templates/
 │   ├── server-user-data.pkrtpl     # Cloud-init autoinstall (server, all versions)
-│   └── desktop-user-data.pkrtpl    # Cloud-init autoinstall (desktop, all versions)
+│   ├── desktop-user-data.pkrtpl    # Cloud-init autoinstall (desktop, all versions)
+│   ├── windows-server-autounattend.pkrtpl  # Windows Setup answer file
+│   └── windows-sysprep-unattend.pkrtpl     # Sysprep answer file (each clone's first boot)
 │
 ├── scripts/
 │   ├── upload-isos.sh              # Download ISOs → Content Library (called by upload-isos.yml)
@@ -79,6 +82,8 @@ packer/
 │   ├── finalize.sh                 # Last provisioner: remove build-time pwauth + sudoers drop-ins
 │   ├── goss-validate.sh            # Goss smoke runner (in-build + post-publish)
 │   ├── smoke-test.sh               # Clone just-built template, boot, re-run goss
+│   ├── smoke-test-windows.sh       # Same for Windows: guest ops + validate.ps1 -Mode Clone
+│   ├── windows/                    # bootstrap / configure / validate / sysprep .ps1 for Windows builds
 │   ├── prune-templates.sh          # Retention policy: keep last N per (version, type)
 │   └── quarantine-template.sh      # Rename a failing template aside instead of destroying it
 │
@@ -412,6 +417,32 @@ bracket-path mechanism has been removed. Requires vsphere plugin 2.3.0+.
 | Extra packages | open-vm-tools, open-vm-tools-desktop, ubuntu-desktop-minimal, curl, wget, vim, git (installed by `setup.sh` / `desktop.sh` / `vmtools.sh`, not autoinstall) |
 
 All sizes are configurable via variables.
+
+### Windows Server images
+
+> **Status: new, not yet proven on the lab.** Build it on its own with the `2025-windows-server` (or `all-windows`) target. It is deliberately left out of `all` and `all-servers`, so the weekly scheduled run doesn't build it.
+
+| Setting | Value |
+|---|---|
+| OS | Windows Server 2025 Standard (Desktop Experience), evaluation |
+| vCPUs / RAM / Disk | 2 / 4 GB / 60 GB thin (`windows_server_*` variables) |
+| Storage / Network | PVSCSI / vmxnet3, DHCP |
+| Firmware | EFI (Secure Boot disabled) |
+| Configured | VMware Tools, Remote Desktop (with NLA), hibernation off, telemetry services off |
+
+**Before the first build:**
+
+1. Upload the ISO: run **Upload ISOs to Content Library** with `windows_versions: 2025`. The build reads it from `<CONTENT_LIBRARY>/windows-server-2025-eval/windows-server-2025-eval.iso`; override with `windows_server_2025_iso_path`.
+2. Optionally set the `WINDOWS_ADMIN_PASSWORD` secret. Blank reuses `BUILD_PASSWORD`, which must then meet Windows complexity rules.
+3. Check that the ESXi hosts have the bundled VMware Tools ISO (`[] /vmimages/tools-isoimages/windows.iso`). Setup loads the PVSCSI driver from it, and first logon installs Tools from it. If it's missing, put a Tools ISO in a Content Library and set `windows_vmtools_iso_path`.
+
+**How it builds:** Setup installs unattended. The first logon installs VMware Tools, which brings the vmxnet3 network driver, and then enables WinRM over HTTP for Packer. `configure.ps1` runs, the VM restarts, `validate.ps1 -Mode Build` checks it, `cleanup.ps1` cleans up, and `sysprep.ps1` starts sysprep to generalize it and power it off. The smoke test clones the template and waits for its first boot. It then runs `validate.ps1 -Mode Clone` through VMware Tools guest operations; this needs guest-ops access, so it won't work on VMC. Only a template that passes is promoted in the Content Library.
+
+**On each clone:** a random hostname and the Administrator password from the build. On first boot, a script turns off the build's WinRM basic auth and unencrypted traffic, and deletes the copies of the answer file that hold the password. Use a vSphere guest customization spec to set your own password or join a domain.
+
+**Edition:** `windows_server_2025_image_index` selects it: 1 Standard Core, 2 Standard Desktop Experience (default), 3 Datacenter Core, 4 Datacenter Desktop Experience. Evaluation media needs no product key. For retail media, set `windows_server_2025_product_key`.
+
+**Known gaps:** no Windows Update during the build. Evaluation licences expire, typically after about 180 days, so long-lived clones need a licence key. Server 2022, Server 2019 and Windows 11 aren't built yet.
 
 ---
 
