@@ -8,6 +8,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Xubuntu 24.04 desktop template (`ubuntu-2404-xubuntu`).** Xfce on
+  LightDM, X11 only, for tools that capture the screen or send input through
+  X11 and don't support Wayland (for example NVIDIA NOCA's computer-use
+  controllers, which need an X11 session on Ubuntu 24.04). It is a third
+  source in the `ubuntu-2404` build with the same hardware and install as
+  the GNOME desktop; `desktop.sh` installs `xubuntu-desktop-minimal`,
+  `lightdm` and `network-manager` when `DESKTOP_FLAVOUR=xubuntu`. New goss
+  specs `goss/xubuntu.yaml` and `goss/xubuntu-clone.yaml` (checked by
+  `check-goss-drift.sh`). New `2404-xubuntu` build target; `all`,
+  `all-linux` and `all-desktops` include it, and the combined 24.04 leg now
+  runs `-parallel-builds=3`. `vmtools.sh` also treats LightDM as a desktop.
+
 - **`windows_versions` input on `upload-isos.yml`** (`WINDOWS_VERSIONS` in
   `scripts/upload-isos.sh`). Choose Windows evaluation ISOs by version, the
   same way as `ubuntu_versions`: any of `2025 2022 2019 11`, or `all`. Each

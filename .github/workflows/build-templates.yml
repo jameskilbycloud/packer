@@ -15,6 +15,7 @@ on:
           - 2204-desktop
           - 2404-server
           - 2404-desktop
+          - 2404-xubuntu
           - 2604-server
           - 2604-desktop
           - all-linux
@@ -112,8 +113,9 @@ jobs:
           #              build name `ubuntu-XXXX.*` so both sources run; for
           #              single-target builds, name the source explicitly.
           #   parallel — value for `-parallel-builds`. 2 for combined (server
-          #              + desktop together), 1 for single-target (no need to
-          #              spawn a second worker).
+          #              + desktop together; 3 for 2404, which also builds
+          #              xubuntu), 1 for single-target (no need to spawn a
+          #              second worker).
           #   label    — short human label for log/manifest artifact names.
           # Each matrix entry carries:
           #   version  — Ubuntu major version: "2204"/"2404"/"2604"
@@ -127,11 +129,12 @@ jobs:
             2204-desktop) BUILDS='[{"version":"2204","label":"2204-desktop","only":"ubuntu-2204.vsphere-iso.ubuntu-2204-desktop","parallel":1,"manifest":"ubuntu-2204","vm_glob":"ubuntu-2204-desktop-*"}]' ;;
             2404-server)  BUILDS='[{"version":"2404","label":"2404-server", "only":"ubuntu-2404.vsphere-iso.ubuntu-2404-server", "parallel":1,"manifest":"ubuntu-2404","vm_glob":"ubuntu-2404-server-*"}]' ;;
             2404-desktop) BUILDS='[{"version":"2404","label":"2404-desktop","only":"ubuntu-2404.vsphere-iso.ubuntu-2404-desktop","parallel":1,"manifest":"ubuntu-2404","vm_glob":"ubuntu-2404-desktop-*"}]' ;;
+            2404-xubuntu) BUILDS='[{"version":"2404","label":"2404-xubuntu","only":"ubuntu-2404.vsphere-iso.ubuntu-2404-xubuntu","parallel":1,"manifest":"ubuntu-2404","vm_glob":"ubuntu-2404-xubuntu-*"}]' ;;
             2604-server)  BUILDS='[{"version":"2604","label":"2604-server", "only":"ubuntu-2604.vsphere-iso.ubuntu-2604-server", "parallel":1,"manifest":"ubuntu-2604","vm_glob":"ubuntu-2604-server-*"}]' ;;
             2604-desktop) BUILDS='[{"version":"2604","label":"2604-desktop","only":"ubuntu-2604.vsphere-iso.ubuntu-2604-desktop","parallel":1,"manifest":"ubuntu-2604","vm_glob":"ubuntu-2604-desktop-*"}]' ;;
             all-linux)    BUILDS='[
                             {"version":"2204","label":"2204","only":"ubuntu-2204.*","parallel":2,"manifest":"ubuntu-2204","vm_glob":"ubuntu-2204-*"},
-                            {"version":"2404","label":"2404","only":"ubuntu-2404.*","parallel":2,"manifest":"ubuntu-2404","vm_glob":"ubuntu-2404-*"},
+                            {"version":"2404","label":"2404","only":"ubuntu-2404.*","parallel":3,"manifest":"ubuntu-2404","vm_glob":"ubuntu-2404-*"},
                             {"version":"2604","label":"2604","only":"ubuntu-2604.*","parallel":2,"manifest":"ubuntu-2604","vm_glob":"ubuntu-2604-*"}
                           ]' ;;
             all-servers)  BUILDS='[
@@ -142,11 +145,12 @@ jobs:
             all-desktops) BUILDS='[
                             {"version":"2204","label":"2204-desktop","only":"ubuntu-2204.vsphere-iso.ubuntu-2204-desktop","parallel":1,"manifest":"ubuntu-2204","vm_glob":"ubuntu-2204-desktop-*"},
                             {"version":"2404","label":"2404-desktop","only":"ubuntu-2404.vsphere-iso.ubuntu-2404-desktop","parallel":1,"manifest":"ubuntu-2404","vm_glob":"ubuntu-2404-desktop-*"},
+                            {"version":"2404","label":"2404-xubuntu","only":"ubuntu-2404.vsphere-iso.ubuntu-2404-xubuntu","parallel":1,"manifest":"ubuntu-2404","vm_glob":"ubuntu-2404-xubuntu-*"},
                             {"version":"2604","label":"2604-desktop","only":"ubuntu-2604.vsphere-iso.ubuntu-2604-desktop","parallel":1,"manifest":"ubuntu-2604","vm_glob":"ubuntu-2604-desktop-*"}
                           ]' ;;
             all)          BUILDS='[
                             {"version":"2204","label":"2204","only":"ubuntu-2204.*","parallel":2,"manifest":"ubuntu-2204","vm_glob":"ubuntu-2204-*"},
-                            {"version":"2404","label":"2404","only":"ubuntu-2404.*","parallel":2,"manifest":"ubuntu-2404","vm_glob":"ubuntu-2404-*"},
+                            {"version":"2404","label":"2404","only":"ubuntu-2404.*","parallel":3,"manifest":"ubuntu-2404","vm_glob":"ubuntu-2404-*"},
                             {"version":"2604","label":"2604","only":"ubuntu-2604.*","parallel":2,"manifest":"ubuntu-2604","vm_glob":"ubuntu-2604-*"}
                           ]' ;;
             *)            BUILDS='[{"version":"2404","label":"2404-server","only":"ubuntu-2404.vsphere-iso.ubuntu-2404-server","parallel":1,"manifest":"ubuntu-2404","vm_glob":"ubuntu-2404-server-*"}]' ;;
@@ -172,6 +176,7 @@ jobs:
             2204-desktop) SMOKE='[{"label":"2204-desktop","role":"desktop","glob":"ubuntu-2204-desktop-*","goss_spec":"goss/desktop-clone.yaml"}]' ;;
             2404-server)  SMOKE='[{"label":"2404-server", "role":"server", "glob":"ubuntu-2404-server-*", "goss_spec":"goss/server-clone.yaml"}]' ;;
             2404-desktop) SMOKE='[{"label":"2404-desktop","role":"desktop","glob":"ubuntu-2404-desktop-*","goss_spec":"goss/desktop-clone.yaml"}]' ;;
+            2404-xubuntu) SMOKE='[{"label":"2404-xubuntu","role":"desktop","glob":"ubuntu-2404-xubuntu-*","goss_spec":"goss/xubuntu-clone.yaml"}]' ;;
             2604-server)  SMOKE='[{"label":"2604-server", "role":"server", "glob":"ubuntu-2604-server-*", "goss_spec":"goss/server-clone.yaml"}]' ;;
             2604-desktop) SMOKE='[{"label":"2604-desktop","role":"desktop","glob":"ubuntu-2604-desktop-*","goss_spec":"goss/desktop-clone.yaml"}]' ;;
             all-linux|all)
@@ -180,6 +185,7 @@ jobs:
                             {"label":"2204-desktop","role":"desktop","glob":"ubuntu-2204-desktop-*","goss_spec":"goss/desktop-clone.yaml"},
                             {"label":"2404-server", "role":"server", "glob":"ubuntu-2404-server-*", "goss_spec":"goss/server-clone.yaml"},
                             {"label":"2404-desktop","role":"desktop","glob":"ubuntu-2404-desktop-*","goss_spec":"goss/desktop-clone.yaml"},
+                            {"label":"2404-xubuntu","role":"desktop","glob":"ubuntu-2404-xubuntu-*","goss_spec":"goss/xubuntu-clone.yaml"},
                             {"label":"2604-server", "role":"server", "glob":"ubuntu-2604-server-*", "goss_spec":"goss/server-clone.yaml"},
                             {"label":"2604-desktop","role":"desktop","glob":"ubuntu-2604-desktop-*","goss_spec":"goss/desktop-clone.yaml"}
                           ]' ;;
@@ -191,6 +197,7 @@ jobs:
             all-desktops) SMOKE='[
                             {"label":"2204-desktop","role":"desktop","glob":"ubuntu-2204-desktop-*","goss_spec":"goss/desktop-clone.yaml"},
                             {"label":"2404-desktop","role":"desktop","glob":"ubuntu-2404-desktop-*","goss_spec":"goss/desktop-clone.yaml"},
+                            {"label":"2404-xubuntu","role":"desktop","glob":"ubuntu-2404-xubuntu-*","goss_spec":"goss/xubuntu-clone.yaml"},
                             {"label":"2604-desktop","role":"desktop","glob":"ubuntu-2604-desktop-*","goss_spec":"goss/desktop-clone.yaml"}
                           ]' ;;
             *)            SMOKE='[{"label":"2404-server","role":"server","glob":"ubuntu-2404-server-*","goss_spec":"goss/server-clone.yaml"}]' ;;

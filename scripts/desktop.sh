@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# desktop.sh — Desktop-specific package installation
+# desktop.sh — Desktop-specific package installation (GNOME or Xfce)
 # Runs inside the VM during the Packer build via shell provisioner, after
 # setup.sh. Installs desktop packages here rather than via autoinstall
 # packages: because their postinst scripts (GDM3/X session hooks, snapd
@@ -25,10 +25,39 @@ APT_LOCK_WAIT=(-o DPkg::Lock::Timeout=600)
 echo "==> Updating package index..."
 apt-get "${APT_LOCK_WAIT[@]}" update -y
 
-echo "==> Installing desktop packages..."
+# DESKTOP_FLAVOUR picks the desktop (set per source in ubuntu.pkr.hcl):
+#   ubuntu  (default) — GNOME on GDM3; Ubuntu's own desktop.
+#   xubuntu           — Xfce on LightDM. X11 only, no Wayland session, so
+#                       X11-only screen capture/input tools (e.g. NVIDIA NOCA
+#                       computer-use controllers) work without changing the
+#                       login session. network-manager is listed explicitly:
+#                       the netplan rewrite below sets renderer:
+#                       NetworkManager, and a clone without NM has no network.
+DESKTOP_FLAVOUR="${DESKTOP_FLAVOUR:-ubuntu}"
+case "${DESKTOP_FLAVOUR}" in
+  ubuntu)  DESKTOP_PACKAGES=(ubuntu-desktop-minimal) ;;
+  xubuntu) DESKTOP_PACKAGES=(xubuntu-desktop-minimal lightdm network-manager) ;;
+  *)
+    echo "✘ Unknown DESKTOP_FLAVOUR '${DESKTOP_FLAVOUR}' (expected ubuntu or xubuntu)" >&2
+    exit 1
+    ;;
+esac
+
+echo "==> Installing desktop packages (${DESKTOP_FLAVOUR})..."
 DEBIAN_FRONTEND=noninteractive apt-get "${APT_LOCK_WAIT[@]}" install -y \
-  ubuntu-desktop-minimal \
+  "${DESKTOP_PACKAGES[@]}" \
   open-vm-tools-desktop
+
+if [[ "${DESKTOP_FLAVOUR}" == "xubuntu" ]]; then
+  # LightDM is the only display manager installed, but make it explicit so a
+  # later gdm3 pull-in can't silently take over the login screen. Boot to the
+  # GUI: the server-minimal base doesn't guarantee graphical.target.
+  echo "==> Setting LightDM as the default display manager..."
+  echo "/usr/sbin/lightdm" > /etc/X11/default-display-manager
+  echo "lightdm shared/default-x-display-manager select lightdm" | debconf-set-selections
+  systemctl enable lightdm
+  systemctl set-default graphical.target
+fi
 
 # Hold snap auto-refresh for 60 days so it does not race with the remaining
 # Packer provisioners (vmtools.sh). This runs on the fully-booted system where

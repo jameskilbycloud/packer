@@ -48,6 +48,11 @@ PAIRS = [
         "clone_only": {"gossfile::./server-clone.yaml"},
         "base_only":  {"gossfile::./server.yaml"},
     }),
+    ("goss/xubuntu.yaml", "goss/xubuntu-clone.yaml", {
+        # Same include swap as the GNOME desktop pair.
+        "clone_only": {"gossfile::./server-clone.yaml"},
+        "base_only":  {"gossfile::./server.yaml"},
+    }),
 ]
 
 failed = False
