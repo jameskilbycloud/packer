@@ -1,0 +1,34 @@
+# Goss smoke-test spec for the POST-FIRST-BOOT state of a *cloned* Xubuntu
+# template. Mirrors xubuntu.yaml but includes server-clone.yaml instead of
+# server.yaml so the SSH-host-key / first-boot-oneshot assertions reflect
+# post-clone-boot state. See goss/server-clone.yaml for the full rationale.
+#
+# Variables (passed via --vars-inline by scripts/goss-validate.sh):
+#   build_username — the OS user created by autoinstall (defaults to `ubuntu`)
+
+gossfile:
+  ./server-clone.yaml: {}
+
+package:
+  # Installed by desktop.sh (DESKTOP_FLAVOUR=xubuntu).
+  xubuntu-desktop-minimal:
+    installed: true
+  open-vm-tools-desktop:
+    installed: true
+  # desktop.sh's netplan rewrite sets renderer: NetworkManager.
+  network-manager:
+    installed: true
+  # No GNOME display manager: it would bring back a Wayland session.
+  gdm3:
+    installed: false
+
+service:
+  # Display manager. Must be enabled so the GUI starts on first boot of clones.
+  lightdm:
+    enabled: true
+
+file:
+  /etc/X11/default-display-manager:
+    exists: true
+    contents:
+      - /usr/sbin/lightdm

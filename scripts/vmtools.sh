@@ -28,8 +28,9 @@ else
   echo "==> open-vm-tools is already installed."
 fi
 
-# Install desktop variant if GNOME/GDM is present
-if dpkg -l gdm3 2>/dev/null | grep -q '^ii'; then
+# Install desktop variant if a display manager is present (GDM3 on the GNOME
+# desktop, LightDM on Xubuntu)
+if dpkg -l gdm3 lightdm 2>/dev/null | grep -q '^ii'; then
   if ! dpkg -l open-vm-tools-desktop 2>/dev/null | grep -q '^ii'; then
     echo "==> Desktop environment detected — installing open-vm-tools-desktop..."
     DEBIAN_FRONTEND=noninteractive apt-get "${APT_LOCK_WAIT[@]}" install -y open-vm-tools-desktop

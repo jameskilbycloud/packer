@@ -8,7 +8,7 @@
 [![Check ISO updates](https://github.com/jameskilbycloud/packer/actions/workflows/check-iso-updates.yml/badge.svg)](https://github.com/jameskilbycloud/packer/actions/workflows/check-iso-updates.yml)
 [![Rotate templates](https://github.com/jameskilbycloud/packer/actions/workflows/rotate-templates.yml/badge.svg)](https://github.com/jameskilbycloud/packer/actions/workflows/rotate-templates.yml)
 
-Automated golden-image pipeline that builds Ubuntu VM templates directly in vSphere using [HashiCorp Packer](https://www.packer.io/). Supports three Ubuntu LTS versions (22.04, 24.04, 26.04) with server and desktop variants — six templates in total, all driven from GitHub Actions.
+Automated golden-image pipeline that builds Ubuntu VM templates directly in vSphere using [HashiCorp Packer](https://www.packer.io/). Supports three Ubuntu LTS versions (22.04, 24.04, 26.04) with server and desktop variants, plus a Xubuntu (Xfce) desktop for 24.04: seven templates in total, all driven from GitHub Actions.
 
 📖 **Walkthrough:** [Automating vSphere Golden Images with Packer and GitHub Actions](https://jameskilby.co.uk/2026/04/packer-vsphere-golden-images/) — the why, the design, and the 26.04 install fixes I had to find along the way.
 
@@ -74,7 +74,7 @@ packer/
 │   ├── vsphere-preflight.sh        # Fast pre-build health check (vCenter, datastore, library)
 │   ├── lint-user-data.sh           # Render *-user-data.pkrtpl + `cloud-init schema` validate
 │   ├── setup.sh                    # Post-install: upgrade, SSH hardening, host key wipe
-│   ├── desktop.sh                  # Desktop-only: ubuntu-desktop-minimal install + netplan rewrite
+│   ├── desktop.sh                  # Desktop-only: GNOME or Xubuntu (DESKTOP_FLAVOUR) install + netplan rewrite
 │   ├── vmtools.sh                  # Verify / install open-vm-tools
 │   ├── finalize.sh                 # Last provisioner: remove build-time pwauth + sudoers drop-ins
 │   ├── goss-validate.sh            # Goss smoke runner (in-build + post-publish)
@@ -85,8 +85,10 @@ packer/
 ├── goss/
 │   ├── server.yaml                 # In-build assertions for server templates
 │   ├── desktop.yaml                # In-build assertions for desktop templates (gossfile-includes server.yaml)
+│   ├── xubuntu.yaml                # In-build assertions for the Xubuntu template (gossfile-includes server.yaml)
 │   ├── server-clone.yaml           # Post-publish smoke assertions on a server clone
-│   └── desktop-clone.yaml          # Post-publish smoke assertions on a desktop clone
+│   ├── desktop-clone.yaml          # Post-publish smoke assertions on a desktop clone
+│   └── xubuntu-clone.yaml          # Post-publish smoke assertions on a Xubuntu clone
 │
 ├── docs/
 │   └── operations.md               # Operator reference: runner, perms, workflows, troubleshooting
@@ -411,6 +413,10 @@ bracket-path mechanism has been removed. Requires vsphere plugin 2.3.0+.
 | Firmware | EFI (Secure Boot disabled) |
 | Extra packages | open-vm-tools, open-vm-tools-desktop, ubuntu-desktop-minimal, curl, wget, vim, git (installed by `setup.sh` / `desktop.sh` / `vmtools.sh`, not autoinstall) |
 
+### Xubuntu desktop image (24.04 only)
+
+`ubuntu-2404-xubuntu` has the same hardware and install as the desktop image, but with Xfce on LightDM in place of GNOME on GDM3 (`xubuntu-desktop-minimal`, `lightdm`, `network-manager`; no `gdm3`). Xfce 4.18 is X11 only, so it suits tools that capture the screen or send input through X11 and don't support Wayland, such as NVIDIA NOCA's computer-use controllers. Build it with the `2404-xubuntu` target; `all`, `all-linux` and `all-desktops` include it.
+
 All sizes are configurable via variables.
 
 ---
@@ -446,7 +452,7 @@ Key autoinstall steps:
 - Zeroes free disk space for smaller template storage footprint
 
 **`desktop.sh`** — runs only for the desktop variants, after `setup.sh`:
-- Installs `ubuntu-desktop-minimal` and `open-vm-tools-desktop`
+- Installs `ubuntu-desktop-minimal` and `open-vm-tools-desktop`. With `DESKTOP_FLAVOUR=xubuntu` (the `ubuntu-2404-xubuntu` source) it installs `xubuntu-desktop-minimal`, `lightdm` and `network-manager` instead of `ubuntu-desktop-minimal`, makes LightDM the display manager and boots to `graphical.target`
 - Holds snap auto-refresh for 60 days so it does not race with the remaining provisioners
 - Rewrites `/etc/netplan/{50-cloud-init,00-installer-config}.yaml` to use `renderer: NetworkManager` + `match: name: "en*"`. Without this, netplan + NM bake the install-time MAC into the rendered NM keyfile, and cloned VMs with a fresh MAC find no matching profile (device stays "unmanaged", no DHCP, no SSH). Matching by interface name pattern is hardware-version-stable on VMware so the keyfile survives the MAC regeneration on clone.
 

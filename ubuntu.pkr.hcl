@@ -64,6 +64,11 @@
 # state. If goss fails the build fails and prune never runs, so a broken
 # template can't replace a good one. desktop.yaml extends server.yaml via
 # gossfile, so both are shipped to the desktop target.
+#
+# 24.04 also has a third source, ubuntu-2404-xubuntu (Xfce on LightDM, X11
+# only): same install, desktop.sh run with DESKTOP_FLAVOUR=xubuntu, checked by
+# goss/xubuntu.yaml. It is part of the ubuntu-2404 build, so `ubuntu-2404.*`
+# builds all three.
 # =============================================================================
 
 locals {
@@ -538,11 +543,104 @@ source "vsphere-iso" "ubuntu-2404-desktop" {
   }
 }
 
+
+# Xubuntu (Xfce on LightDM, X11 only) desktop. Same install as the GNOME
+# desktop above; desktop.sh installs xubuntu-desktop-minimal instead when
+# DESKTOP_FLAVOUR=xubuntu. 24.04 only for now: it exists for X11-only
+# computer-use targets such as NVIDIA NOCA, which supports Ubuntu 24.04.
+source "vsphere-iso" "ubuntu-2404-xubuntu" {
+  vcenter_server      = var.vsphere_server
+  username            = var.vsphere_user
+  password            = var.vsphere_password
+  insecure_connection = var.vsphere_insecure_connection
+
+  datacenter = var.vsphere_datacenter
+  cluster    = var.vsphere_cluster != "" ? var.vsphere_cluster : null
+  host       = var.vsphere_host != "" ? var.vsphere_host : null
+  datastore  = var.vsphere_datastore
+  folder     = var.vsphere_folder
+
+  vm_name       = "ubuntu-2404-xubuntu-${local.build_date}"
+  guest_os_type = "ubuntu64Guest"
+  notes         = "Ubuntu ${local.ubuntu["2404"].dotted} LTS Xubuntu Desktop (Xfce) — built by Packer on ${local.build_timestamp} | git: ${var.git_commit}"
+  vm_version    = var.vm_hardware_version
+
+  CPUs            = var.desktop_cpu_count
+  cpu_cores       = 1
+  RAM             = var.desktop_ram_mb
+  RAM_reserve_all = false
+
+  firmware = "efi"
+
+  disk_controller_type = ["pvscsi"]
+  storage {
+    disk_size             = var.desktop_disk_gb * 1024
+    disk_thin_provisioned = true
+    disk_controller_index = 0
+  }
+
+  network_adapters {
+    network      = var.vsphere_network
+    network_card = "vmxnet3"
+  }
+
+  iso_paths = [local.ubuntu["2404"].iso_path]
+
+  cd_content = {
+    "meta-data" = ""
+    "user-data" = templatefile("${path.root}/templates/desktop-user-data.pkrtpl", {
+      vm_hostname               = "ubuntu-2404-xubuntu"
+      build_username            = var.build_username
+      build_password_encrypted  = var.build_password_encrypted
+      build_ssh_authorized_keys = var.build_ssh_authorized_keys
+      timezone                  = var.timezone
+      locale                    = var.locale
+      keyboard_layout           = var.keyboard_layout
+    })
+  }
+  cd_label = "cidata"
+
+  boot_order = "disk,cdrom"
+  boot_wait  = "5s"
+  boot_command = [
+    "c<wait2>",
+    "linux /casper/vmlinuz ipv6.disable=1 --- autoinstall ds=nocloud<enter><wait5>",
+    "initrd /casper/initrd<enter><wait5>",
+    "boot<enter><wait30>"
+  ]
+
+  ip_wait_timeout   = "30m"
+  ip_settle_timeout = "10m"
+
+  communicator         = "ssh"
+  ssh_username         = var.build_username
+  ssh_password         = var.build_password
+  ssh_private_key_file = var.build_ssh_private_key_file != "" ? var.build_ssh_private_key_file : null
+  ssh_timeout          = local.desktop_ssh_timeout
+  ssh_port             = 22
+
+  shutdown_command = "echo '${var.build_password}' | sudo -S shutdown -P now"
+  shutdown_timeout = local.shutdown_timeout
+
+  convert_to_template = true
+
+  dynamic "content_library_destination" {
+    for_each = var.vsphere_template_content_library != "" ? [1] : []
+    content {
+      library     = var.vsphere_template_content_library
+      name        = "ubuntu-2404-xubuntu${var.vsphere_template_library_item_suffix}"
+      description = "Ubuntu ${local.ubuntu["2404"].dotted} LTS Xubuntu Desktop (Xfce) — Packer ${local.build_timestamp} | git: ${var.git_commit}"
+      ovf         = true
+    }
+  }
+}
+
 build {
   name = "ubuntu-2404"
   sources = [
     "source.vsphere-iso.ubuntu-2404-server",
     "source.vsphere-iso.ubuntu-2404-desktop",
+    "source.vsphere-iso.ubuntu-2404-xubuntu",
   ]
 
   provisioner "shell" {
@@ -565,7 +663,7 @@ build {
   }
 
   provisioner "shell" {
-    only              = ["vsphere-iso.ubuntu-2404-desktop"]
+    only              = ["vsphere-iso.ubuntu-2404-desktop", "vsphere-iso.ubuntu-2404-xubuntu"]
     execute_command   = "echo '${var.build_password}' | sudo -S env {{.Vars}} bash {{.Path}}"
     expect_disconnect = true
     valid_exit_codes  = [0, 2300218]
@@ -586,13 +684,22 @@ build {
   }
 
   provisioner "shell" {
-    only            = ["vsphere-iso.ubuntu-2404-desktop"]
+    only              = ["vsphere-iso.ubuntu-2404-xubuntu"]
+    execute_command   = "echo '${var.build_password}' | sudo -S env {{.Vars}} bash {{.Path}}"
+    expect_disconnect = true
+    valid_exit_codes  = [0, 2300218]
+    environment_vars  = ["DESKTOP_FLAVOUR=xubuntu"]
+    scripts           = ["${path.root}/scripts/desktop.sh"]
+  }
+
+  provisioner "shell" {
+    only            = ["vsphere-iso.ubuntu-2404-desktop", "vsphere-iso.ubuntu-2404-xubuntu"]
     execute_command = "echo '${var.build_password}' | sudo -S env {{.Vars}} bash {{.Path}}"
     scripts         = ["${path.root}/scripts/vmtools.sh"]
   }
 
   provisioner "shell" {
-    only             = ["vsphere-iso.ubuntu-2404-server", "vsphere-iso.ubuntu-2404-desktop"]
+    only             = ["vsphere-iso.ubuntu-2404-server", "vsphere-iso.ubuntu-2404-desktop", "vsphere-iso.ubuntu-2404-xubuntu"]
     execute_command  = "echo '${var.build_password}' | sudo -S env {{.Vars}} bash {{.Path}}"
     environment_vars = ["BUILD_USERNAME=${var.build_username}"]
     scripts          = ["${path.root}/scripts/finalize.sh"]
@@ -632,6 +739,25 @@ build {
     environment_vars = [
       "BUILD_USERNAME=${var.build_username}",
       "GOSS_SPEC=/tmp/goss/desktop.yaml",
+    ]
+    scripts = ["${path.root}/scripts/goss-validate.sh"]
+  }
+
+  provisioner "shell" {
+    only   = ["vsphere-iso.ubuntu-2404-xubuntu"]
+    inline = ["mkdir -p /tmp/goss"]
+  }
+  provisioner "file" {
+    only        = ["vsphere-iso.ubuntu-2404-xubuntu"]
+    sources     = ["${path.root}/goss/server.yaml", "${path.root}/goss/xubuntu.yaml"]
+    destination = "/tmp/goss/"
+  }
+  provisioner "shell" {
+    only            = ["vsphere-iso.ubuntu-2404-xubuntu"]
+    execute_command = "echo '${var.build_password}' | sudo -S env {{.Vars}} bash {{.Path}}"
+    environment_vars = [
+      "BUILD_USERNAME=${var.build_username}",
+      "GOSS_SPEC=/tmp/goss/xubuntu.yaml",
     ]
     scripts = ["${path.root}/scripts/goss-validate.sh"]
   }

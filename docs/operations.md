@@ -294,7 +294,7 @@ Go to **Actions → Build Packer Templates → Run workflow**, pick a target, an
 
 ```text
 workflow_dispatch inputs:
-  build_target → 2404-server | 2404-desktop | all-servers | all | …
+  build_target → 2404-server | 2404-desktop | 2404-xubuntu | all-servers | all | …
   dry_run      → false (default) | true
 ```
 
@@ -382,6 +382,7 @@ Every build validates the produced VM with [Goss](https://github.com/goss-org/go
 | `goss/desktop.yaml` | Same, but includes server.yaml via `gossfile` + adds `ubuntu-desktop-minimal`, `gdm3`, etc. | As above, plus desktop additions |
 | `goss/server-clone.yaml` | Post-publish, on a **clone** of the just-built template, after first-boot oneshots have fired | Post-first-boot state of a **clone** |
 | `goss/desktop-clone.yaml` | Same, but includes server-clone.yaml + the desktop assertions | As above, plus desktop additions |
+| `goss/xubuntu.yaml` / `goss/xubuntu-clone.yaml` | As the desktop pair, for `ubuntu-2404-xubuntu`: `xubuntu-desktop-minimal`, `lightdm` enabled, `network-manager`, no `gdm3` | As above, for the Xubuntu template |
 
 The build-time and clone-time specs share most of their content (sudoers/SSH/cloud-init drop-ins; firstboot unit existence; sysctl / package / open-vm-tools state). They differ in three places where the first-boot oneshots flip state:
 
