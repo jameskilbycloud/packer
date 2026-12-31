@@ -79,7 +79,7 @@ repos:
         # are real bugs or footguns. To bypass for a specific line, use
         # `# shellcheck disable=SCxxxx` directives in the script.
         args: ['--severity=warning']
-        files: '^scripts/.*\.sh$'
+        files: '^(scripts/.*\.sh|tests/bin/.*|tests/test_helper\.bash)$'
 
   # ── yamllint ────────────────────────────────────────────────────────────
   - repo: https://github.com/adrienverge/yamllint

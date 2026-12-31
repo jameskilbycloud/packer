@@ -83,6 +83,10 @@ packer/
 │   ├── promote-library-item.sh     # After smoke passes: swap <item>-candidate in as the live library item
 │   ├── prune-templates.sh          # Retention policy: keep last N per (version, type)
 │   ├── quarantine-template.sh      # Rename a failing template aside instead of destroying it
+│   ├── packer-build-retry.sh       # CI: packer build with one retry on a transient failure
+│   ├── destroy-build-vms.sh        # CI: destroy a failed build's VM (never a template)
+│   ├── capture-vm-screenshots.sh   # CI: console PNG of a failed build's VM
+│   ├── clear-stale-candidates.sh   # CI: drop leftover <item>-candidate library items
 │   ├── check-goss-drift.sh         # Pre-commit: in-build and clone goss specs keep the same assertions
 │   └── seed-github-secrets.{sh,ps1} # Bulk-set repo secrets + variables from .secrets.env
 │
@@ -93,6 +97,10 @@ packer/
 │   ├── server-clone.yaml           # Post-publish smoke assertions on a server clone
 │   ├── desktop-clone.yaml          # Post-publish smoke assertions on a desktop clone
 │   └── xubuntu-clone.yaml          # Post-publish smoke assertions on a Xubuntu clone
+│
+├── tests/                          # bats tests for the vSphere scripts
+│   ├── *.bats                      # One file per script (`bats tests` to run)
+│   └── bin/                        # Fake govc and packer the tests put on PATH
 │
 ├── docs/
 │   ├── operations.md               # Operator reference: runner, perms, workflows, troubleshooting
@@ -113,6 +121,7 @@ packer/
     └── workflows/
         ├── validate.yml            # PR fmt + packer validate
         ├── pre-commit.yml          # Pre-commit hooks (gitleaks, yamllint, shellcheck, …)
+        ├── tests.yml               # bats tests for the scripts (GitHub-hosted, no vSphere)
         ├── build-templates.yml     # Packer build + post-publish smoke + prune
         ├── upload-isos.yml         # ISO uploads, manual + auto-dispatched
         ├── check-iso-updates.yml   # Mon 06:00 UTC: bump PR + auto-upload on drift

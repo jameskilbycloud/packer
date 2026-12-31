@@ -1,0 +1,48 @@
+name: Tests
+
+# ── Triggers ──────────────────────────────────────────────────────────────────
+# Runs the bats tests in tests/ against the vSphere scripts, using the fake
+# govc and packer in tests/bin. No vCenter, no secrets.
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bats:
+    name: Script tests (bats)
+    # GitHub-hosted, unlike the other workflows: the tests touch no vSphere
+    # and read no secrets, so they are safe to run for fork PRs too, and they
+    # don't hold up the self-hosted runner while a build is running.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # bats-core from its own repo at a pinned commit (the v1.14.0 tag), not
+      # apt: Ubuntu's package lags by several releases.
+      - name: Install bats-core
+        env:
+          BATS_COMMIT: eb7f42f8d608ac693d7a4b67474f6714ea68cfc5 # v1.14.0
+        run: |
+          git init --quiet "${RUNNER_TEMP}/bats-core"
+          git -C "${RUNNER_TEMP}/bats-core" fetch --quiet --depth 1 \
+            https://github.com/bats-core/bats-core "${BATS_COMMIT}"
+          git -C "${RUNNER_TEMP}/bats-core" checkout --quiet FETCH_HEAD
+          echo "${RUNNER_TEMP}/bats-core/bin" >> "$GITHUB_PATH"
+
+      - name: Run tests
+        run: bats --print-output-on-failure tests

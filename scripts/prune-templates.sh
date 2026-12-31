@@ -68,9 +68,10 @@ echo ""
 # JSON shape has changed across govc versions and silently mis-classified
 # valid templates as non-templates.
 matches=$(govc find "/${GOVC_DATACENTER}" -type m -name "${NAME_PATTERN}" 2>/dev/null || true)
+# No early exit when nothing matches (or nothing is a template): the
+# quarantine retention pass at the end must still run.
 if [[ -z "${matches}" ]]; then
   echo "No items matching '${NAME_PATTERN}' — nothing to prune."
-  exit 0
 fi
 
 declare -A by_group
@@ -114,11 +115,10 @@ if [[ ${have_groups} -eq 0 ]]; then
     echo "(All ${non_template_count} matches are non-templates — in-flight builds"
     echo " or orphans from a build that never converted. Leaving them alone.)"
   fi
-  exit 0
 fi
 
 destroyed=0
-for group in "${groups_order[@]}"; do
+for group in ${groups_order[@]+"${groups_order[@]}"}; do
   echo ""
   echo "=== Group: ${group} ==="
   # Sort by full path desc; YYYYMMDD suffix is zero-padded so lex desc == newest-first.

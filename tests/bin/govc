@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# Fake govc for the bats tests. Keeps a tiny vSphere inventory in files under
+# $FAKE_STATE and logs every call to $FAKE_STATE/calls:
+#   vms      — one "<path> <config.template>" per line ("true", "false", or
+#              "error" to make object.collect fail)
+#   library  — one Content Library item path per line ("/<lib>/<item>")
+# Set FAKE_FAIL to a subcommand name (e.g. vm.destroy) to make it exit 1.
+# shellcheck disable=SC2016  # awk programs are single-quoted on purpose
+set -euo pipefail
+state="${FAKE_STATE:?FAKE_STATE not set}"
+touch "${state}/vms" "${state}/library"
+echo "$*" >> "${state}/calls"
+cmd="$1"; shift
+[[ "${FAKE_FAIL:-}" == "${cmd}" ]] && { echo "fake govc: ${cmd} failed" >&2; exit 1; }
+
+last() { echo "${@: -1}"; }
+rewrite() { # rewrite <file> <awk program> [awk -v args...]
+  local f="$1" prog="$2"; shift 2
+  awk "$@" "${prog}" "${f}" > "${f}.tmp" && mv "${f}.tmp" "${f}"
+}
+
+case "${cmd}" in
+  find)
+    root="$1"; name=""
+    while [[ $# -gt 0 ]]; do [[ "$1" == "-name" ]] && name="$2"; shift; done
+    while read -r path _; do
+      [[ -z "${path}" ]] && continue
+      [[ "${path}" == "${root}"/* ]] || continue
+      # shellcheck disable=SC2053  # glob match is the point
+      [[ "${path##*/}" == ${name} ]] && echo "${path}"
+    done < "${state}/vms"
+    ;;
+  object.collect)
+    path="$2"
+    tpl=$(awk -v p="${path}" '$1 == p { print $2 }' "${state}/vms")
+    [[ -z "${tpl}" || "${tpl}" == "error" ]] && exit 1
+    echo "${tpl}"
+    ;;
+  vm.destroy)
+    path=$(last "$@")
+    grep -q "^${path} " "${state}/vms" || { echo "not found: ${path}" >&2; exit 1; }
+    rewrite "${state}/vms" '$1 != p' -v p="${path}"
+    ;;
+  vm.console)
+    out="$2"; echo "PNG" > "${out}"
+    ;;
+  object.rename)
+    path="$1"; new="$2"
+    rewrite "${state}/vms" '$1 == p { sub(/[^\/]+$/, n, $1) } { print }' -v p="${path}" -v n="${new}"
+    ;;
+  object.mv)
+    path="$1"; folder="$2"
+    rewrite "${state}/vms" '$1 == p { n = $1; sub(/.*\//, "", n); $1 = f "/" n } { print }' -v p="${path}" -v f="${folder}"
+    ;;
+  library.ls)
+    pattern="$1"
+    while read -r item; do
+      [[ -z "${item}" ]] && continue
+      # shellcheck disable=SC2053
+      [[ "${item}" == ${pattern} ]] && echo "${item}"
+    done < "${state}/library"
+    ;;
+  library.rm)
+    rewrite "${state}/library" '$0 != p' -v p="$1"
+    ;;
+  library.update)
+    new="$2"; item="$3"
+    rewrite "${state}/library" '$0 == p { sub(/[^\/]+$/, n) } { print }' -v p="${item}" -v n="${new}"
+    ;;
+  library.info)
+    echo "  Description: fake item $1"
+    ;;
+  vm.power|vm.change|folder.create)
+    ;;
+  *)
+    echo "fake govc: unsupported command ${cmd}" >&2; exit 2
+    ;;
+esac
