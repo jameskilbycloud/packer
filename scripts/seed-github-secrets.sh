@@ -22,7 +22,7 @@ set -euo pipefail
 
 # Keys that are repo VARIABLES (vars.* in the workflows), not secrets. Keep in
 # sync with `grep -rhoE 'vars\.[A-Z_]+' .github/workflows/`.
-VARIABLE_KEYS=" CONTENT_LIBRARY RUNNER_LABEL TEMPLATE_RETENTION_COUNT TEMPLATE_PRUNE_DRY_RUN TEMPLATE_CONTENT_LIBRARY QUARANTINE_RETAIN_DAYS PREFLIGHT_MIN_FREE_GB "
+VARIABLE_KEYS=" VSPHERE_INSECURE CONTENT_LIBRARY RUNNER_LABEL TEMPLATE_RETENTION_COUNT TEMPLATE_PRUNE_DRY_RUN TEMPLATE_CONTENT_LIBRARY QUARANTINE_RETAIN_DAYS PREFLIGHT_MIN_FREE_GB "
 
 # Default to .secrets.env at the repo root (this script lives in scripts/, so
 # its parent is the root) so it's found no matter where you invoke the script

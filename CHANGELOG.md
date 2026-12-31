@@ -41,6 +41,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **`VSPHERE_INSECURE` is now a repository variable, not a secret.** A
+  secret holding `true` made GitHub mask every `true` in the logs, so the
+  cleanup steps printed `config.template=***` and `-force=***`. The
+  workflows read `vars.VSPHERE_INSECURE` first and still fall back to the
+  secret, so nothing breaks before you move it: set the variable, then
+  delete the secret. Both seeders now set it as a variable.
+
 - **Windows ISOs in the upload extras catalogue now track the latest
   Evaluation Center release.** `upload-isos.sh` used direct links pinned to
   old builds (Windows 11 was 23H2). It now uses Microsoft's
