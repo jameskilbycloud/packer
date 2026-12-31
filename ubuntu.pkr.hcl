@@ -50,7 +50,9 @@
 # (publish straight to the live item), "-candidate" in CI, where the smoke job
 # promotes the candidate to the live name only after smoke passes
 # (scripts/promote-library-item.sh). The dated inventory template
-# (convert_to_template) is what rotate/prune manage. OVF (not VM-template)
+# (convert_to_template) is what rotate/prune manage; in CI it is built as
+# candidate-<name> (vm_name_prefix) and renamed by scripts/promote-template.sh
+# once smoke passes. OVF (not VM-template)
 # items are the ones that can be updated in place.
 #
 # Build / provisioners — server + desktop run in parallel from one runner when
@@ -102,7 +104,7 @@ source "vsphere-iso" "ubuntu-2204-server" {
   datastore  = var.vsphere_datastore
   folder     = var.vsphere_folder
 
-  vm_name       = "ubuntu-2204-server-${local.build_date}"
+  vm_name       = "${var.vm_name_prefix}ubuntu-2204-server-${local.build_date}"
   guest_os_type = "ubuntu64Guest"
   notes         = "Ubuntu ${local.ubuntu["2204"].dotted} LTS Server — built by Packer on ${local.build_timestamp} | git: ${var.git_commit}"
   vm_version    = var.vm_hardware_version
@@ -188,7 +190,7 @@ source "vsphere-iso" "ubuntu-2204-desktop" {
   datastore  = var.vsphere_datastore
   folder     = var.vsphere_folder
 
-  vm_name       = "ubuntu-2204-desktop-${local.build_date}"
+  vm_name       = "${var.vm_name_prefix}ubuntu-2204-desktop-${local.build_date}"
   guest_os_type = "ubuntu64Guest"
   notes         = "Ubuntu ${local.ubuntu["2204"].dotted} LTS Desktop — built by Packer on ${local.build_timestamp} | git: ${var.git_commit}"
   vm_version    = var.vm_hardware_version
@@ -383,7 +385,7 @@ source "vsphere-iso" "ubuntu-2404-server" {
   datastore  = var.vsphere_datastore
   folder     = var.vsphere_folder
 
-  vm_name       = "ubuntu-2404-server-${local.build_date}"
+  vm_name       = "${var.vm_name_prefix}ubuntu-2404-server-${local.build_date}"
   guest_os_type = "ubuntu64Guest"
   notes         = "Ubuntu ${local.ubuntu["2404"].dotted} LTS Server — built by Packer on ${local.build_timestamp} | git: ${var.git_commit}"
   vm_version    = var.vm_hardware_version
@@ -469,7 +471,7 @@ source "vsphere-iso" "ubuntu-2404-desktop" {
   datastore  = var.vsphere_datastore
   folder     = var.vsphere_folder
 
-  vm_name       = "ubuntu-2404-desktop-${local.build_date}"
+  vm_name       = "${var.vm_name_prefix}ubuntu-2404-desktop-${local.build_date}"
   guest_os_type = "ubuntu64Guest"
   notes         = "Ubuntu ${local.ubuntu["2404"].dotted} LTS Desktop — built by Packer on ${local.build_timestamp} | git: ${var.git_commit}"
   vm_version    = var.vm_hardware_version
@@ -561,7 +563,7 @@ source "vsphere-iso" "ubuntu-2404-xubuntu" {
   datastore  = var.vsphere_datastore
   folder     = var.vsphere_folder
 
-  vm_name       = "ubuntu-2404-xubuntu-${local.build_date}"
+  vm_name       = "${var.vm_name_prefix}ubuntu-2404-xubuntu-${local.build_date}"
   guest_os_type = "ubuntu64Guest"
   notes         = "Ubuntu ${local.ubuntu["2404"].dotted} LTS Xubuntu Desktop (Xfce) — built by Packer on ${local.build_timestamp} | git: ${var.git_commit}"
   vm_version    = var.vm_hardware_version
@@ -791,7 +793,7 @@ source "vsphere-iso" "ubuntu-2604-server" {
   datastore  = var.vsphere_datastore
   folder     = var.vsphere_folder
 
-  vm_name       = "ubuntu-2604-server-${local.build_date}"
+  vm_name       = "${var.vm_name_prefix}ubuntu-2604-server-${local.build_date}"
   guest_os_type = "ubuntu64Guest"
   notes         = "Ubuntu ${local.ubuntu["2604"].dotted} LTS Server — built by Packer on ${local.build_timestamp} | git: ${var.git_commit}"
   vm_version    = var.vm_hardware_version
@@ -877,7 +879,7 @@ source "vsphere-iso" "ubuntu-2604-desktop" {
   datastore  = var.vsphere_datastore
   folder     = var.vsphere_folder
 
-  vm_name       = "ubuntu-2604-desktop-${local.build_date}"
+  vm_name       = "${var.vm_name_prefix}ubuntu-2604-desktop-${local.build_date}"
   guest_os_type = "ubuntu64Guest"
   notes         = "Ubuntu ${local.ubuntu["2604"].dotted} LTS Desktop — built by Packer on ${local.build_timestamp} | git: ${var.git_commit}"
   vm_version    = var.vm_hardware_version

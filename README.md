@@ -80,6 +80,7 @@ packer/
 │   ├── finalize.sh                 # Last provisioner: remove build-time pwauth + sudoers drop-ins
 │   ├── goss-validate.sh            # Goss smoke runner (in-build + post-publish)
 │   ├── smoke-test.sh               # Clone just-built template, boot, re-run goss
+│   ├── promote-template.sh         # After smoke passes: rename candidate-<name> to its real name
 │   ├── promote-library-item.sh     # After smoke passes: swap <item>-candidate in as the live library item
 │   ├── prune-templates.sh          # Retention policy: keep last N per (version, type)
 │   ├── quarantine-template.sh      # Rename a failing template aside instead of destroying it
@@ -579,7 +580,7 @@ vsphere_template_content_library = ""
 
 The library must already exist and be a **Local**-type library. Each source publishes under a **stable** name (`ubuntu-2404-server`, `ubuntu-2404-desktop`, …) with **no build date**, so repeat/weekly builds **update the same OVF item in place** — the library always holds the latest. The dated inventory VM template (`convert_to_template = true`, still produced) is the thing `rotate-templates`/`prune-templates` manage; the library item is the portable, multi-vCenter-distributable copy.
 
-**In CI, the live item only changes after the smoke test passes.** CI sets `vsphere_template_library_item_suffix = "-candidate"`, so Packer publishes to `ubuntu-2404-server-candidate` and leaves `ubuntu-2404-server` alone. If the clone smoke test passes, the smoke job runs [`scripts/promote-library-item.sh`](scripts/promote-library-item.sh). It renames the live item to `ubuntu-2404-server-previous` (a one-deep rollback copy), then renames the candidate to `ubuntu-2404-server`. If smoke fails, the live item keeps serving the last tested build and the candidate stays in the library for inspection. The next build removes stale candidates before it starts. Local builds leave the suffix empty and publish straight to the live name, as before.
+**In CI, the live item only changes after the smoke test passes.** CI sets `vsphere_template_library_item_suffix = "-candidate"`, so Packer publishes to `ubuntu-2404-server-candidate` and leaves `ubuntu-2404-server` alone. If the clone smoke test passes, the smoke job runs [`scripts/promote-library-item.sh`](scripts/promote-library-item.sh). It renames the live item to `ubuntu-2404-server-previous` (a one-deep rollback copy), then renames the candidate to `ubuntu-2404-server`. If smoke fails, the live item keeps serving the last tested build and the candidate stays in the library for inspection. The next build removes stale candidates before it starts. Local builds leave the suffix empty and publish straight to the live name, as before. The inventory template works the same way: CI builds `candidate-ubuntu-2404-server-<date>` and renames it to `ubuntu-2404-server-<date>` only after smoke passes, so anything that clones the newest `ubuntu-2404-server-*` template never gets an untested build. See [docs/operations.md → Candidate templates](docs/operations.md#candidate-templates).
 
 To roll back to the previous build by hand:
 

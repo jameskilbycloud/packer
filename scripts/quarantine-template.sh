@@ -29,6 +29,10 @@
 #   GOVC_INSECURE      — default "false"
 #   QUARANTINE_FOLDER  — override the destination folder name (default: quarantine)
 #   RUN_URL            — link written into the VM annotation
+#   CANDIDATE_PREFIX   — stripped from the name when renaming (default: none).
+#                        CI passes "candidate-" with a candidate TEMPLATE_PATTERN,
+#                        so candidate-ubuntu-2404-server-20261231 becomes
+#                        ubuntu-2404-server-20261231-quarantined-r<RUN>.
 # =============================================================================
 set -euo pipefail
 
@@ -45,6 +49,7 @@ export GOVC_INSECURE="${GOVC_INSECURE:-false}"
 
 QUARANTINE_FOLDER="${QUARANTINE_FOLDER:-quarantine}"
 RUN_URL="${RUN_URL:-(unknown)}"
+CANDIDATE_PREFIX="${CANDIDATE_PREFIX:-}"
 
 # ── Locate the newest live template matching the pattern ─────────────────────
 # Mirrors smoke-test.sh: newest-first sort over `govc find`, first match with
@@ -97,7 +102,7 @@ echo "    quarantine folder: ${target_folder}"
 # version). The new name re-uses the existing date suffix and appends
 # `-quarantined-r<RUN_NUMBER>`.
 old_name="${template##*/}"
-new_name="${old_name}-quarantined-r${RUN_NUMBER}"
+new_name="${old_name#"${CANDIDATE_PREFIX}"}-quarantined-r${RUN_NUMBER}"
 parent_path="${template%/*}"
 renamed_path="${parent_path}/${new_name}"
 
