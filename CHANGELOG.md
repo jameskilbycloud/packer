@@ -65,6 +65,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A failed or retried build could destroy the retained templates.**
+  Since the `govc find` paths were made absolute (#84), the cleanup steps
+  in `build-templates.yml` really do destroy VMs, and two of them couldn't
+  tell a template from a half-built VM. "Destroy orphaned VM" read
+  `VirtualMachines` / `Template` from `govc vm.info -json`, but govc 0.37+
+  writes lowerCamel JSON, so every template looked like a non-template. The
+  pre-retry cleanup didn't check at all. Either one would destroy every VM
+  matching the leg's glob (e.g. `ubuntu-2404-*`): rollback templates,
+  quarantined templates and templates a sibling source had just finished.
+  All three cleanup steps (screenshot, pre-retry, orphan destroy) now use
+  `govc object.collect -s <vm> config.template`, like
+  `prune-templates.sh`, and destroy a VM only when vCenter reports
+  `config.template=false`.
+
 - **A blank `ubuntu_versions` uploaded every Ubuntu ISO.** The
   `upload-isos.yml` form says "blank for none", but `upload-isos.sh` used
   `${UBUNTU_VERSIONS:-…}`, which treats blank like unset and fell back to all
