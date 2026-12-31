@@ -8,7 +8,7 @@
 # there is one place to edit and drift between releases is immediately visible.
 #
 # Everything that genuinely differs between releases — the dotted version used
-# in VM notes, the ISO path variable — is centralised in `local.ubuntu` below,
+# in VM notes, the Content Library ISO path — is centralised in `local.ubuntu`,
 # so the stanzas stay identical apart from a map lookup and the literal release
 # token in resource names. A future release is: one `local.ubuntu` entry + a
 # server/desktop source pair + a build block that reference it. (Packer HCL
@@ -43,8 +43,9 @@
 # set in locals.pkr.hcl (30m server / desktop).
 #
 # Content Library — each source also publishes its finished template into a
-# Content Library as an updatable, portable OVF item. Opt-in: only emitted when
-# vsphere_template_content_library is set. The item name is stable (no
+# Content Library as an updatable, portable OVF item. On by default
+# (vsphere_template_content_library defaults to the ISO library); set it to ""
+# to turn publishing off. The item name is stable (no
 # build_date) plus vsphere_template_library_item_suffix: empty for local builds
 # (publish straight to the live item), "-candidate" in CI, where the smoke job
 # promotes the candidate to the live name only after smoke passes
@@ -53,7 +54,7 @@
 # items are the ones that can be updated in place.
 #
 # Build / provisioners — server + desktop run in parallel from one runner when
-# invoked with `-parallel-builds=2`; a `-only` glob selects the source(s)
+# invoked with `-parallel-builds=2` (3 for ubuntu-2404, which adds Xubuntu); a `-only` glob selects the source(s)
 # (e.g. `ubuntu-2604.*`, or `ubuntu-2604.vsphere-iso.ubuntu-2604-server`). See
 # build-templates.yml. setup.sh is split from vmtools.sh because its
 # `apt-get upgrade -y` can pull in a new systemd whose postinst triggers

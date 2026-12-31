@@ -94,6 +94,51 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`upload-isos.sh` labelled 26.04 as "Plucky Puffin"** (that's 25.04).
   The log heading now says "Resolute Raccoon".
 
+- **`download.sh --deps` skipped the checksum-tool check.** It called
+  `list_checksum_algorithms`, which was never defined, so it printed
+  "command not found" and reported success. The function now lists the
+  algorithms in `iso-catalog.json`.
+
+- **`vmtools.sh` never ran its desktop branch.** The Xubuntu change made
+  it check `dpkg -l gdm3 lightdm | grep -q '^ii'`. `dpkg -l` exits 1 when
+  either name is unknown, and under `pipefail` that made the check fail on
+  both desktops. No template was affected, because `desktop.sh` already
+  installs `open-vm-tools-desktop`. Packages are now checked one at a time
+  with `dpkg-query`.
+
+- **`upload-isos.yml` ignored the `CONTENT_LIBRARY` repo variable.** Its
+  `content_library` input defaulted to `Packer-ISOs`, so with the variable
+  set, builds read ISOs from one library while uploads (including the
+  automatic one from `check-iso-updates`) went to another. A blank input
+  now means the variable, then `Packer-ISOs`.
+
+- **`grep -q` at the end of a pipe under `pipefail`** (shellcheck SC2337)
+  in `vsphere-preflight.sh` and the retry classifier in
+  `build-templates.yml`. If grep exits on its first match and the writer
+  takes SIGPIPE, the pipeline fails, which could report a reachable
+  cluster as missing or skip a retry. They now read from here-strings or
+  process substitution.
+
+- **goss `file.contains` is now `file.contents`** in `server.yaml` and
+  `server-clone.yaml`, removing goss's deprecation warning on every run.
+  Same semantics.
+
+- **`check-goss-drift.sh` failed with a Python traceback when PyYAML was
+  missing**; it now says what to install. PyYAML is listed in the runner
+  and contributor setup docs.
+
+- **Documentation caught up with the code.** README: project tree (adds
+  `data.pkr.hcl`, `promote-library-item.sh`, `check-goss-drift.sh`, the
+  seeders and the composite action; plugin pin is `~> 2.3.0`), optional
+  secrets and repo variables, and a corrected static-IP example (one
+  nested `network:` form for every release, `routes` instead of
+  `gateway4`). `docs/operations.md`: seven builds, `-parallel-builds` 3 on
+  24.04, ISO lookup via data sources, the candidate → promote flow, the
+  SSH/IP-timeout retry, all repo variables, and `cloud-init` in the scoped
+  sudoers example. CONTRIBUTING no longer refers to a Makefile or says
+  shellcheck isn't enforced. Stale comments in the HCL and
+  `build-templates.yml` and the workflow diagram now include Xubuntu.
+
 ### Removed
 
 - **`windows-10-enterprise-eval`** extras slug. Windows 10 is past end of

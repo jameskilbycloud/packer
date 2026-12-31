@@ -27,7 +27,7 @@
 # soon as upload-isos.yml lands it, with no variable to bump.
 #
 # Server and desktop builds of a release share one ISO (both sources reference
-# the same local.ubuntu entry), so three data sources cover all six builds.
+# the same local.ubuntu entry), so three data sources cover all seven builds.
 #
 # Note: `packer validate` does not evaluate data sources unless given
 # -evaluate-datasources, so validate.yml still runs offline against

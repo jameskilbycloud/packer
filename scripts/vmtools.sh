@@ -19,8 +19,16 @@ done
 # DPkg::Lock::Timeout makes every apt-get below wait up to 10 min instead.
 APT_LOCK_WAIT=(-o DPkg::Lock::Timeout=600)
 
+# True if the package is installed. One package per call, and no pipe:
+# `dpkg -l a b` exits 1 when either name is unknown to dpkg, and under
+# pipefail that failed `dpkg -l gdm3 lightdm | grep -q` on both desktops
+# (GNOME has no lightdm, Xubuntu no gdm3), so the desktop branch never ran.
+installed() {
+  [[ "$(dpkg-query -W -f='${Status}' "$1" 2>/dev/null)" == *"ok installed" ]]
+}
+
 # Install open-vm-tools if not already present (autoinstall should have done this)
-if ! dpkg -l open-vm-tools 2>/dev/null | grep -q '^ii'; then
+if ! installed open-vm-tools; then
   echo "==> open-vm-tools not found — installing..."
   apt-get "${APT_LOCK_WAIT[@]}" update -y
   DEBIAN_FRONTEND=noninteractive apt-get "${APT_LOCK_WAIT[@]}" install -y open-vm-tools
@@ -30,8 +38,8 @@ fi
 
 # Install desktop variant if a display manager is present (GDM3 on the GNOME
 # desktop, LightDM on Xubuntu)
-if dpkg -l gdm3 lightdm 2>/dev/null | grep -q '^ii'; then
-  if ! dpkg -l open-vm-tools-desktop 2>/dev/null | grep -q '^ii'; then
+if installed gdm3 || installed lightdm; then
+  if ! installed open-vm-tools-desktop; then
     echo "==> Desktop environment detected — installing open-vm-tools-desktop..."
     DEBIAN_FRONTEND=noninteractive apt-get "${APT_LOCK_WAIT[@]}" install -y open-vm-tools-desktop
   else

@@ -18,27 +18,27 @@ file:
   # Cloud-init neutralisation: datasource_list pinned to None on every clone.
   /etc/cloud/cloud.cfg.d/99-packer.cfg:
     exists: true
-    contains:
+    contents:
       - "datasource_list:"
       - "None"
 
   # SSH hardening drop-in.
   /etc/ssh/sshd_config.d/99-packer-hardening.conf:
     exists: true
-    contains:
+    contents:
       - "PermitRootLogin no"
       - "X11Forwarding no"
 
   # sysctl tunings.
   /etc/sysctl.d/99-packer.conf:
     exists: true
-    contains:
+    contents:
       - "vm.swappiness"
 
   # First-boot SSH host-key regen unit + script content sanity-check.
   /etc/systemd/system/ssh-host-keygen.service:
     exists: true
-    contains:
+    contents:
       - "ssh-keygen -A"
       - "ConditionPathExists=!/etc/ssh/ssh_host_rsa_key"
       # Ordering against rootfs remount — the original unit fired before
@@ -49,7 +49,7 @@ file:
   # First-boot hostname uniquification unit + script.
   /etc/systemd/system/firstboot-hostname.service:
     exists: true
-    contains:
+    contents:
       - "ConditionPathExists=!/var/lib/packer-firstboot/hostname.done"
       # Same rootfs-remount ordering hazard as ssh-host-keygen — the
       # previous version touched /var/lib/.../hostname.done before / was

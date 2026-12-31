@@ -20,6 +20,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+if ! python3 -c 'import yaml' 2>/dev/null; then
+  echo "✘ check-goss-drift.sh needs PyYAML for python3." >&2
+  echo "  Ubuntu: sudo apt-get install -y python3-yaml   macOS / other: python3 -m pip install --user pyyaml" >&2
+  exit 1
+fi
+
 python3 - <<'PY'
 import sys, yaml
 

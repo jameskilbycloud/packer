@@ -3,7 +3,7 @@
 Thanks for the interest. This is one of the personal projects under the
 [`jameskilbycloud`](https://github.com/jameskilbycloud) org — homelab work,
 not commercial software. Contributions are welcome but the bar is "fits the
-existing patterns and doesn't break the six Linux builds."
+existing patterns and doesn't break the seven Linux builds."
 
 ## Release & change-management policy
 
@@ -32,8 +32,11 @@ From v1.0.1 onward the rule is **PR-first**:
    brew install pre-commit         # or: pip install pre-commit
    pre-commit install
    ```
-   This wires up `packer fmt`, `shellcheck`, `yamllint`, `gitleaks`, and
-   the standard hygiene hooks defined in `.pre-commit-config.yaml`. They
+   This wires up `packer fmt`, `shellcheck`, `yamllint`, `gitleaks`, the
+   goss spec drift check, and the standard hygiene hooks defined in
+   `.pre-commit-config.yaml`. The drift check needs PyYAML for `python3`
+   (`python3 -m pip install --user pyyaml`, or `apt-get install
+   python3-yaml`). They
    run automatically on every `git commit`. To run them on demand against
    the whole repo: `pre-commit run --all-files`.
 3. Make your change.
@@ -77,11 +80,14 @@ the change is localised. Keep the subject line ≤ 72 chars; put the
 ## What to test before opening a PR
 
 - **HCL changes:** `packer fmt -check` and `packer validate` (above).
-- **Workflow YAML:** `python3 -c "import yaml; yaml.safe_load(open('.github/workflows/<file>.yml'))"`.
-- **Shell scripts:** ideally `shellcheck`, though there's no enforced CI gate yet.
+- **Workflow YAML:** `pre-commit run --all-files` runs yamllint; `actionlint`
+  is worth running too if you have it.
+- **Shell scripts:** `shellcheck` (warning severity) runs in the pre-commit
+  hook and in CI, so a warning fails the PR.
 - **Functional impact on the produced template:** unfortunately the only way
-  to test this for now is to run the relevant `make <target>` against your
-  own vSphere. If the change touches `setup.sh`, `desktop.sh`, `vmtools.sh`,
+  to test this for now is a real build against your own vSphere: run the
+  `build-templates` workflow on your branch for the affected target (e.g.
+  `2404-server`), or `packer build -only=<source>` locally. If the change touches `setup.sh`, `desktop.sh`, `vmtools.sh`,
   or any `*-user-data.pkrtpl`, please confirm at least one full build succeeds.
 
 ## Coding conventions

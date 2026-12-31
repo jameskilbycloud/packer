@@ -22,10 +22,13 @@ on:
         required: false
         default: ""
 
+      # Blank by default so the CONTENT_LIBRARY repo variable applies, the
+      # same library build-templates.yml reads ISOs from. The automatic
+      # dispatch from check-iso-updates.yml passes no value either.
       content_library:
-        description: "Content Library name"
+        description: "Content Library name (blank = CONTENT_LIBRARY repo variable, else Packer-ISOs)"
         required: false
-        default: "Packer-ISOs"
+        default: ""
 
       download_dir:
         description: "Runner path for ISO downloads (needs room for the largest ISO: ~3 GB Ubuntu, up to ~9 GB Windows)"
@@ -131,7 +134,7 @@ jobs:
           GOVC_INSECURE:      ${{ secrets.VSPHERE_INSECURE || 'false' }}
           GOVC_DATACENTER:    ${{ secrets.VSPHERE_DATACENTER }}
           LIBRARY_DATASTORE:  ${{ secrets.VSPHERE_ISO_LIBRARY_DATASTORE }}
-          CONTENT_LIBRARY:    ${{ github.event.inputs.content_library }}
+          CONTENT_LIBRARY:    ${{ github.event.inputs.content_library || vars.CONTENT_LIBRARY || 'Packer-ISOs' }}
           UBUNTU_VERSIONS:    ${{ github.event.inputs.ubuntu_versions }}
           WINDOWS_VERSIONS:   ${{ github.event.inputs.windows_versions }}
           EXTRA_ISOS:         ${{ github.event.inputs.extra_isos }}

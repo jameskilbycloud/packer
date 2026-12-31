@@ -1883,11 +1883,11 @@
       "locked": false,
       "fontSize": 12,
       "fontFamily": 2,
-      "text": "2204-server / 2204-desktop / 2404-server / 2404-desktop",
+      "text": "2204-server / 2204-desktop / 2404-server / 2404-desktop / 2404-xubuntu",
       "textAlign": "left",
       "verticalAlign": "top",
       "containerId": null,
-      "originalText": "2204-server / 2204-desktop / 2404-server / 2404-desktop",
+      "originalText": "2204-server / 2204-desktop / 2404-server / 2404-desktop / 2404-xubuntu",
       "lineHeight": 1.25
     },
     {
@@ -1918,11 +1918,11 @@
       "locked": false,
       "fontSize": 12,
       "fontFamily": 2,
-      "text": "2604-server / 2604-desktop / all-servers / all-desktops / all",
+      "text": "2604-server / 2604-desktop / all-linux / all-servers / all-desktops / all",
       "textAlign": "left",
       "verticalAlign": "top",
       "containerId": null,
-      "originalText": "2604-server / 2604-desktop / all-servers / all-desktops / all",
+      "originalText": "2604-server / 2604-desktop / all-linux / all-servers / all-desktops / all",
       "lineHeight": 1.25
     },
     {
@@ -3374,11 +3374,11 @@
       "locked": false,
       "fontSize": 12,
       "fontFamily": 2,
-      "text": "\u2022 Content Library  'Packer-ISOs'\n  \u21b3 backed by VSPHERE_ISO_LIBRARY_DATASTORE\n\u2022 Build cluster / host + datastore + network\n\u2022 Output: Ubuntu VM templates\n  ubuntu-2204/2404/2604 server & desktop",
+      "text": "\u2022 Content Library  'Packer-ISOs'\n  \u21b3 backed by VSPHERE_ISO_LIBRARY_DATASTORE\n\u2022 Build cluster / host + datastore + network\n\u2022 Output: Ubuntu VM templates\n  ubuntu-2204/2404/2604 server & desktop\n  + ubuntu-2404-xubuntu",
       "textAlign": "left",
       "verticalAlign": "top",
       "containerId": null,
-      "originalText": "\u2022 Content Library  'Packer-ISOs'\n  \u21b3 backed by VSPHERE_ISO_LIBRARY_DATASTORE\n\u2022 Build cluster / host + datastore + network\n\u2022 Output: Ubuntu VM templates\n  ubuntu-2204/2404/2604 server & desktop",
+      "originalText": "\u2022 Content Library  'Packer-ISOs'\n  \u21b3 backed by VSPHERE_ISO_LIBRARY_DATASTORE\n\u2022 Build cluster / host + datastore + network\n\u2022 Output: Ubuntu VM templates\n  ubuntu-2204/2404/2604 server & desktop\n  + ubuntu-2404-xubuntu",
       "lineHeight": 1.25
     },
     {

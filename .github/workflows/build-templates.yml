@@ -106,24 +106,18 @@ jobs:
             TARGET="all"
           fi
 
-          # Each matrix entry has:
-          #   version  — Ubuntu major version (used for VM-name globs, manifest
-          #              filename, log filename, friendly Slack name).
-          #   only     — Packer `-only` glob. For combined builds, use the
-          #              build name `ubuntu-XXXX.*` so both sources run; for
-          #              single-target builds, name the source explicitly.
-          #   parallel — value for `-parallel-builds`. 2 for combined (server
-          #              + desktop together; 3 for 2404, which also builds
-          #              xubuntu), 1 for single-target (no need to spawn a
-          #              second worker).
-          #   label    — short human label for log/manifest artifact names.
           # Each matrix entry carries:
           #   version  — Ubuntu major version: "2204"/"2404"/"2604"
-          #   label    — short human label used in artifact names
-          #   only     — Packer -only glob
-          #   parallel — value for -parallel-builds
+          #   label    — short human label used in artifact / log names
+          #   only     — Packer `-only` glob. Combined builds use the build
+          #              name `ubuntu-XXXX.*` so every source runs;
+          #              single-target builds name the source explicitly.
+          #   parallel — value for `-parallel-builds`: 2 for combined (server
+          #              + desktop), 3 for combined 2404 (adds xubuntu), 1 for
+          #              single-target
           #   manifest — manifest filename stem (matches `name` in build {} block)
-          #   vm_glob  — VM-name pattern used when destroying orphans on failure
+          #   vm_glob  — VM-name pattern for candidate cleanup, failure
+          #              screenshots / orphan cleanup, and prune
           case "${TARGET}" in
             2204-server)  BUILDS='[{"version":"2204","label":"2204-server", "only":"ubuntu-2204.vsphere-iso.ubuntu-2204-server", "parallel":1,"manifest":"ubuntu-2204","vm_glob":"ubuntu-2204-server-*"}]' ;;
             2204-desktop) BUILDS='[{"version":"2204","label":"2204-desktop","only":"ubuntu-2204.vsphere-iso.ubuntu-2204-desktop","parallel":1,"manifest":"ubuntu-2204","vm_glob":"ubuntu-2204-desktop-*"}]' ;;
@@ -168,7 +162,7 @@ jobs:
           # Fields:
           #   label      — short human label (matches build label for single
           #                target, expands to <ver>-<role> for combined)
-          #   role       — "server" | "desktop"
+          #   role       — "server" | "desktop" (xubuntu counts as desktop)
           #   glob       — govc -name pattern to locate the just-built template
           #   goss_spec  — relative path to the goss spec file
           case "${TARGET}" in
@@ -549,8 +543,9 @@ jobs:
 
       # ── Build ────────────────────────────────────────────────────────────────
       # `-parallel-builds` controls how many sources Packer builds simultaneously
-      # within this single Packer process. For combined "all" runs it's 2 (server
-      # + desktop together); for single-target runs it's 1.
+      # within this single Packer process. For combined runs it's 2 (server +
+      # desktop together; 3 for 2404, which adds xubuntu); for single-target
+      # runs it's 1.
       #
       # Retry policy: at most one retry on transient failures (vSphere DRS
       # migrations, ISO datastore hiccups, transient network blips). The
@@ -563,7 +558,7 @@ jobs:
       # `-on-error=abort` leaves the failing VM intact for the screenshot
       # step (the "Destroy orphaned VM" step downstream handles cleanup);
       # `-force` lets the retry overwrite any leftover artefacts. See the
-      # in-loop comment on lines 678-687 for the full screenshot rationale.
+      # in-loop comment after `rc=$?` for the full screenshot rationale.
       - name: Packer build
         if: needs.resolve-targets.outputs.dry_run == 'false'
         env:
@@ -675,14 +670,17 @@ jobs:
             # similar-sized logs (attempt_bytes ≈ 0 → gate failed → no retry,
             # even on bona fide transient failures).
             ssh_timeout_match=false
-            if tail -n 200 "${PACKER_LOG_PATH}" 2>/dev/null \
-              | grep -qE 'Timeout waiting for SSH|Timeout waiting for IP'; then
+            # grep reads from a process substitution, not a pipe: with
+            # pipefail, `tail | grep -q` can fail when grep exits on the
+            # first match and tail takes SIGPIPE, which would skip a retry.
+            if grep -qE 'Timeout waiting for SSH|Timeout waiting for IP' \
+              < <(tail -n 200 "${PACKER_LOG_PATH}" 2>/dev/null); then
               ssh_timeout_match=true
             fi
 
             transient_match=false
-            if tail -n 200 "${PACKER_LOG_PATH}" 2>/dev/null \
-              | grep -qiE 'connection refused|i/o timeout|tls handshake|no route to host|temporary failure|service unavailable|context deadline exceeded|cannot connect|dial tcp|server closed|unexpected EOF|connection reset'; then
+            if grep -qiE 'connection refused|i/o timeout|tls handshake|no route to host|temporary failure|service unavailable|context deadline exceeded|cannot connect|dial tcp|server closed|unexpected EOF|connection reset' \
+              < <(tail -n 200 "${PACKER_LOG_PATH}" 2>/dev/null); then
               transient_match=true
             fi
 
@@ -795,10 +793,11 @@ jobs:
           if-no-files-found: ignore
 
       # ── Destroy orphaned VM on failure or cancellation ───────────────────────
-      # Packer's -on-error=cleanup handles Packer-level errors but not GitHub
-      # Actions cancellation. This step finds any VM matching the build name
-      # pattern that was NOT converted to a template (i.e. the build did not
-      # complete) and destroys it so vSphere is left clean.
+      # The build runs with -on-error=abort (so the screenshot step above can
+      # see the failed VM), and GitHub Actions cancellation skips Packer's own
+      # cleanup too. This step finds any VM matching the build name pattern
+      # that was NOT converted to a template (i.e. the build did not complete)
+      # and destroys it so vSphere is left clean.
       - name: Destroy orphaned VM
         if: cancelled() || failure()
         env:

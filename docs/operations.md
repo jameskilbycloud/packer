@@ -93,7 +93,7 @@ sudo ./svc.sh start
    # System packages
    apt-get update
    apt-get install -y \
-     xorriso curl python3 git perl unzip openssh-client pre-commit cloud-init
+     xorriso curl python3 python3-yaml git perl unzip openssh-client pre-commit cloud-init
 
    # gh CLI (used by check-iso-updates to open the bump PR + dispatch upload)
    curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
@@ -118,7 +118,7 @@ sudo ./svc.sh start
      | tar -xzf - -C /usr/local/bin govc
    ```
 
-   > **Note on Python on the runner:** no workflow uses `actions/setup-python` — the runner's system `python3` is used directly (the pre-commit workflow needs it for hook invocation, the user-data lint workflow needs it for the rendering harness in `lint-user-data.sh`). Pre-installing `pre-commit` as above means the hook chain never has to `pip install` at job time, which dovetails with the no-sudo-during-jobs goal.
+   > **Note on Python on the runner:** no workflow uses `actions/setup-python` — the runner's system `python3` is used directly (the pre-commit workflow needs it for hook invocation, the user-data lint workflow needs it for the rendering harness in `lint-user-data.sh`). The `goss-drift` pre-commit hook (`scripts/check-goss-drift.sh`) also needs PyYAML (`python3-yaml`); the apt `pre-commit` package pulls it in, but list it explicitly in case `pre-commit` comes from pip. Pre-installing `pre-commit` as above means the hook chain never has to `pip install` at job time, which dovetails with the no-sudo-during-jobs goal.
 
    With these in place, the runner user only needs its own home directory and the GitHub Actions runner agent — no `sudoers` entry, no privilege escalation. This dramatically reduces the runner's blast radius if a workflow is ever compromised.
 
@@ -129,6 +129,7 @@ sudo ./svc.sh start
    YOUR_RUNNER_USER ALL=(root) NOPASSWD: /usr/bin/apt-get update, \
      /usr/bin/apt-get update -qq, \
      /usr/bin/apt-get install -y xorriso, \
+     /usr/bin/apt-get install -y cloud-init, \
      /usr/bin/install -m 0755 packer /usr/local/bin/packer, \
      /usr/bin/install -m 0755 govc /usr/local/bin/govc
    SUDOERS
@@ -136,7 +137,7 @@ sudo ./svc.sh start
    sudo visudo -c   # validate — a syntax error here can lock out sudo
    ```
 
-   This still grants enough for the install steps to work, while denying the runner ability to do anything else with sudo. The commands must match exactly what the workflows run: `apt-get update -qq` and `apt-get install -y xorriso` (the xorriso step), and `install -m 0755 <tool> /usr/local/bin/<tool>` (the [`install-verified-binary`](../.github/actions/install-verified-binary/install.sh) action for packer and govc). Because sudoers matches the full argument list, if a workflow changes one of these flags the matching entry stops applying and the auto-install falls back to a password prompt — pre-installing (above) avoids that coupling entirely.
+   This still grants enough for the install steps to work, while denying the runner ability to do anything else with sudo. The commands must match exactly what the workflows run: `apt-get update -qq`, `apt-get install -y xorriso` (the xorriso step) and `apt-get install -y cloud-init` (validate's cloud-init step), and `install -m 0755 <tool> /usr/local/bin/<tool>` (the [`install-verified-binary`](../.github/actions/install-verified-binary/install.sh) action for packer and govc). Because sudoers matches the full argument list, if a workflow changes one of these flags the matching entry stops applying and the auto-install falls back to a password prompt — pre-installing (above) avoids that coupling entirely.
 
 By default the workflows target any runner registered with the default `self-hosted` label (`runs-on: self-hosted`). To target a specific runner or label, set the **`RUNNER_LABEL`** repository variable:
 
@@ -236,7 +237,7 @@ Add each secret via **Settings → Secrets and variables → Actions → New rep
 | `SMOKE_SSH_PRIVATE_KEY` (optional) | (workflow env var → `smoke-test.sh`) | Matching private key. When set, the smoke job SSHes straight into the clone with it instead of injecting an ephemeral key via VMware Tools guest ops. Store it with real newlines: `gh secret set SMOKE_SSH_PRIVATE_KEY < id_ed25519`. |
 | `SLACK_WEBHOOK_URL` (optional) | (workflow env var, not a Packer var) | Slack incoming-webhook URL for build success / failure notifications. If unset, the notify steps log "SLACK_WEBHOOK_URL not set — skipping." and exit cleanly. |
 
-> **No ISO-path secrets.** ISO paths and the ISO backing datastore are resolved at workflow runtime from the Content Library — `build-templates.yml` calls `govc library.info -json` to discover both the per-version ISO item and the datastore that hosts it. This means new Ubuntu point releases (e.g. `22.04.5` → `22.04.6`) work automatically once the new ISO is uploaded; there's nothing to edit in repository secrets.
+> **No ISO-path secrets.** ISO paths are resolved at build time by the `vsphere-content-library-item` data sources in [`data.pkr.hcl`](../data.pkr.hcl), which find each release's ISO in the Content Library by item-name glob and take the newest. The builder resolves the library's backing datastore itself. New Ubuntu point releases (e.g. `22.04.5` → `22.04.6`) work automatically once the new ISO is uploaded; there's nothing to edit in repository secrets.
 
 ### Optional repository variables
 
@@ -244,6 +245,11 @@ These are **variables**, not secrets (Settings → Secrets and variables → Act
 
 | Variable | Source variable | Description |
 |---|---|---|
+| `CONTENT_LIBRARY` (optional) | `vsphere_iso_content_library` | Content Library holding the ISOs (default `Packer-ISOs`). Read by `build-templates`, the pre-flight check and `upload-isos`. |
+| `RUNNER_LABEL` (optional) | — | Runner label every workflow targets (default `self-hosted`). |
+| `TEMPLATE_RETENTION_COUNT` / `TEMPLATE_PRUNE_DRY_RUN` (optional) | — | Retention policy. See [Template lifecycle](#template-lifecycle). |
+| `QUARANTINE_RETAIN_DAYS` (optional) | — | `rotate-templates` deletes quarantined templates older than this many days (default `30`; `0` keeps them forever). The in-build prune never touches quarantine. |
+| `PREFLIGHT_MIN_FREE_GB` (optional) | — | Free space the pre-flight check requires on `VSPHERE_DATASTORE` before a build starts (default `60`). |
 | `TEMPLATE_CONTENT_LIBRARY` (optional) | `vsphere_template_content_library` | Local-type Content Library to publish finished templates into as updatable OVF items. **Defaults to the ISO library** (`CONTENT_LIBRARY`, i.e. `Packer-ISOs`) — only set this to publish templates to a *different* library. The build user needs **Add / Update / Delete library item** on whichever library is targeted. In CI, builds publish to `<item>-candidate`, and the smoke job promotes that to the live name only after smoke passes. |
 
 ## Workflow: validate
@@ -258,7 +264,7 @@ These are **variables**, not secrets (Settings → Secrets and variables → Act
 
 1. Installs Packer and downloads the vsphere plugin (`packer init`)
 2. Runs `packer fmt --check` — fails the PR if any file needs reformatting (fix with `packer fmt .` locally)
-3. Runs `packer validate` against all six builds — catches undefined variables, bad HCL, and broken `templatefile()` references before anything reaches main
+3. Runs `packer validate` against all seven builds — catches undefined variables, bad HCL, and broken `templatefile()` references before anything reaches main
 4. Runs [`scripts/lint-user-data.sh`](../scripts/lint-user-data.sh) — renders each `templates/*-user-data.pkrtpl` with placeholder values and pipes the result through `cloud-init schema --config-file -`. `packer validate` treats the user-data body as opaque text; this step catches malformed cloud-config, un-nested netplan, bad `early-commands` / `late-commands` shapes, etc. without needing a real Packer build to expose them.
 
 This gives fast feedback (typically under 2 minutes) on every PR with no infrastructure cost. The vsphere Packer plugin is cached via `actions/cache@v4` keyed on the hash of `packer.pkr.hcl` so `packer init` is a near no-op on cache hit.
@@ -277,14 +283,15 @@ This gives fast feedback (typically under 2 minutes) on every PR with no infrast
 **What it does:**
 
 1. Resolves which builds to run into a matrix based on the trigger/input
-2. Matrix entries run **sequentially** on the self-hosted runner (`max-parallel: 1`) — one Packer process at a time. Where applicable, parallelism happens *inside* a single Packer process via `-parallel-builds=2` (combined "ubuntu-XXXX.*" runs build server + desktop together)
+2. Matrix entries run **sequentially** on the self-hosted runner (`max-parallel: 1`) — one Packer process at a time. Where applicable, parallelism happens *inside* a single Packer process via `-parallel-builds` (combined "ubuntu-XXXX.*" runs build server + desktop together: 2 for 22.04 / 26.04, 3 for 24.04, which adds Xubuntu)
 3. **Pre-flight secrets check** — fails immediately with a clear list of any missing secrets before any tools are installed
 4. Installs Packer via direct binary download (codename-independent — works on any Ubuntu release), runs `packer init`, then `packer validate`
 5. Runs `packer build` with `PACKER_LOG=1` for full debug output
 6. Uploads the Packer log and build manifest as workflow artifacts
 7. **Prunes old templates** — retains the most-recent N templates per `(version, type)` group and destroys the rest (see [Template lifecycle](#template-lifecycle))
-8. **Captures build metrics** — emits `build-metrics-<label>-<run>.json` (90-day artifact) with duration, packer + plugin versions, GitHub run/actor/event/sha, and the embedded Packer manifest. The same fields are rendered to `$GITHUB_STEP_SUMMARY` so they show in the run UI without downloading the artifact (see [Build metrics](#build-metrics))
-9. Always deletes the temporary credentials file, even on failure
+8. **Clears stale Content Library candidates** before Packer runs, then publishes this build to `<item>-candidate` (see [Promoting the Content Library item](#promoting-the-content-library-item))
+9. **Captures build metrics** — emits `build-metrics-<label>-<run>.json` (90-day artifact) with duration, packer + plugin versions, GitHub run/actor/event/sha, and the embedded Packer manifest. The same fields are rendered to `$GITHUB_STEP_SUMMARY` so they show in the run UI without downloading the artifact (see [Build metrics](#build-metrics))
+10. Always deletes the temporary credentials file and the ephemeral build SSH key, even on failure
 
 Once the build job succeeds for a matrix entry, the [`smoke`](#post-publish-smoke-test) job clones the produced template and exercises its first-boot behaviour.
 
@@ -310,11 +317,12 @@ Configure via repository variables (**Settings → Secrets and variables → Act
 |---|---|---|
 | `TEMPLATE_RETENTION_COUNT` | `2` | Templates kept per `(version, type)`. `2` = current + one rollback target. |
 | `TEMPLATE_PRUNE_DRY_RUN` | `false` | Set `true` to log the destroy plan without executing it. Useful for the first run to confirm the right entries are matched. |
+| `QUARANTINE_RETAIN_DAYS` | `30` | Used by `rotate-templates` only: quarantined templates older than this are destroyed. `0` disables it. |
 
 Safety properties of the prune step:
 
 - Only runs after `success() && dry_run == false` — a failed build, or a packer dry-run, never destroys anything.
-- Only acts on items that are actually templates (`Config.Template == true`) — a concurrent build's WIP VM cannot be pruned.
+- Only acts on items that are actually templates (`govc object.collect -s <vm> config.template` returns `true`) — a concurrent build's WIP VM cannot be pruned. Templates in the `quarantine/` subfolder are skipped too; `QUARANTINE_RETAIN_DAYS` handles those in `rotate-templates`.
 - Sorts by name descending; because the `YYYYMMDD` suffix is zero-padded, lex desc is equivalent to newest-first, so the just-built template is always retained.
 - A failure to destroy any single template is logged and the loop continues — one stuck template does not block pruning of the rest.
 
@@ -336,7 +344,7 @@ Every successful build emits two artefacts of metadata so the pipeline is observ
   "started_at": "2026-05-10T02:00:12Z",
   "completed_at": "2026-05-10T02:54:19Z",
   "packer_version": "Packer v1.15.3",
-  "plugin_versions": "github.com/vmware/vsphere v2.1.2",
+  "plugin_versions": "github.com/vmware/vsphere v2.3.0",
   "github": {
     "run_id": "...",
     "run_number": 142,
@@ -411,19 +419,29 @@ The in-build goss pass above asserts the **template's** state. It can't catch re
 
 ### How it works
 
-The `smoke` job in [`build-templates.yml`](../.github/workflows/build-templates.yml) runs after every successful matrix entry of the build job. For each (version, role) produced, [`scripts/smoke-test.sh`](../scripts/smoke-test.sh) does:
+The `smoke` job in [`build-templates.yml`](../.github/workflows/build-templates.yml) runs after the build job unless the run was cancelled or is a dry run. It isn't gated on the build succeeding, so a failure in one leg doesn't stop the other templates being smoke-tested. For each (version, role) produced, [`scripts/smoke-test.sh`](../scripts/smoke-test.sh) does:
 
-1. **Locate the just-built template.** `govc find . -type m -name "ubuntu-<version>-<role>-*"`, then `govc object.collect -s <path> config.template` per match to identify the template (rather than a WIP VM from an in-flight build). The script chooses the highest-dated match. **Don't** use `govc vm.info -json | parse-the-config-tree` for this — its JSON shape varies between govc versions and silently mis-classifies real templates.
+1. **Locate the just-built template.** `govc find "/<datacenter>" -type m -name "ubuntu-<version>-<role>-*"`, then `govc object.collect -s <path> config.template` per match to identify the template (rather than a WIP VM from an in-flight build). The script chooses the highest-dated match. **Don't** use `govc vm.info -json | parse-the-config-tree` for this — its JSON shape varies between govc versions and silently mis-classifies real templates.
 2. **Clone.** `govc vm.clone -on=false -vm <template>` to a transient name `smoke-<template>-<run-id>`, scoped to `VSPHERE_FOLDER` + `VSPHERE_CLUSTER` (or `VSPHERE_HOST`) + `VSPHERE_DATASTORE`.
 3. **Power on + wait for VMware Tools IP.** Up to `SMOKE_TIMEOUT_SECONDS` (default 600 s) for `govc vm.ip` to return a non-empty address.
 4. **Get an SSH key onto the clone.** Two modes, chosen by whether `SMOKE_SSH_PRIVATE_KEY` is set (see [SSH access modes](#ssh-access-modes-guest-ops-vs-ssh-direct) below):
    - **guest-ops** (default): a fresh ed25519 keypair is generated locally on the runner; the pubkey is `govc guest.upload`'d to `/tmp/smoke-pubkey-<run-id>` on the clone; a `govc guest.run /bin/sh -c "mkdir + mv + chmod"` then puts it at `~/$BUILD_USERNAME/.ssh/authorized_keys` with correct perms. The keypair is wiped on the runner at script exit. Why not `sshpass` + the build password: [`finalize.sh`](../scripts/finalize.sh) removes the build-time `PasswordAuthentication yes` drop-in, so the clone refuses password SSH login — guest.upload bypasses sshd entirely.
    - **ssh-direct**: the runner writes the supplied `SMOKE_SSH_PRIVATE_KEY` to a temp file and skips guest ops — the template already carries the matching `SMOKE_SSH_PUBLIC_KEY` in `authorized_keys`. Used on VMC.
 5. **Wait for SSH port 22.** Up to `SSH_TIMEOUT_SECONDS` (default 240 s) for TCP connect to succeed.
-6. **Copy goss spec + validator + run goss.** `scp` every `goss/*.yaml` to `/tmp/` (so any `gossfile:` include resolves), then SSH in and run `scripts/goss-validate.sh` against `goss/server-clone.yaml` (or `goss/desktop-clone.yaml`) under `sudo`. The build user is in the `sudo` group but `finalize.sh` removed the NOPASSWD drop-in, so the script uses `echo "$BUILD_PASSWORD" | sudo -S`.
+6. **Copy goss spec + validator + run goss.** `scp` every `goss/*.yaml` to `/tmp/` (so any `gossfile:` include resolves), then SSH in and run `scripts/goss-validate.sh` against `goss/server-clone.yaml`, `goss/desktop-clone.yaml` or `goss/xubuntu-clone.yaml` under `sudo`. The build user is in the `sudo` group but `finalize.sh` removed the NOPASSWD drop-in, so the script uses `echo "$BUILD_PASSWORD" | sudo -S`.
 7. **Destroy the clone in an `EXIT` trap.** Captures the script's true exit code via `_exit_rc=$?` as the FIRST thing in the trap body (the `rm` cleanup that follows would otherwise clobber `$?` to 0). Powers off + destroys the clone regardless of pass/fail.
 
-Fan-out: one matrix entry per (version, role) — a combined `all-linux` build produces six independent smoke runs. The matrix entries don't share state; each clones from its own template.
+Fan-out: one matrix entry per template — a combined `all-linux` build produces seven independent smoke runs. The matrix entries don't share state; each clones from its own template.
+
+### Promoting the Content Library item
+
+CI publishes each template to `<item>-candidate` (e.g. `ubuntu-2404-server-candidate`) via `vsphere_template_library_item_suffix`, so an untested build never replaces the live library item. When the smoke test passes, the smoke job runs [`scripts/promote-library-item.sh`](../scripts/promote-library-item.sh):
+
+1. delete `<item>-previous`, if present
+2. rename `<item>` → `<item>-previous` (a one-deep rollback copy)
+3. rename `<item>-candidate` → `<item>`; if this fails, step 2 is undone
+
+If smoke fails, the live item keeps serving the last tested build and the candidate stays in the library for inspection. The next build's "Clear stale Content Library candidates" step removes it. If a run published no candidate (the build leg failed), promotion does nothing. Manual rollback is in the README under [Publishing templates to a Content Library](../README.md#publishing-templates-to-a-content-library). The build user needs **Delete library item** on the template library for steps 1 and the stale-candidate cleanup.
 
 ### SSH access modes (guest-ops vs ssh-direct)
 
@@ -482,10 +500,11 @@ The dump header line `--- govc guest.run rc=N, output bytes=M ---` tells you whe
 
 `packer build` is wrapped in a one-retry loop in [`build-templates.yml`](../.github/workflows/build-templates.yml). The retry decision is driven by pattern-matching the Packer log:
 
+- **Timeouts** (retried): `Timeout waiting for SSH` and `Timeout waiting for IP`. With the 30 m `ssh_timeout` cap, one retry is affordable.
 - **Transient patterns** (retried after a 60s backoff): `connection refused`, `i/o timeout`, `tls handshake`, `no route to host`, `temporary failure`, `service unavailable`, `context deadline exceeded`, `cannot connect`, `dial tcp`, `server closed`, `unexpected EOF`, `connection reset`. These cover vSphere DRS migrations, ISO datastore hiccups, and general network blips.
 - **Permanent patterns** (failed immediately): everything else — provisioner script failures, validation errors, missing variables, goss assertion failures. Retrying on these would just mask real bugs.
 
-`-on-error=abort` leaves the failing VM running and intact so the downstream "Capture console screenshot" step can grab a PNG of whatever's on screen at the failure point. A separate "Destroy orphaned VM" step in the workflow cleans up any leftover VMs between retry attempts so vSphere inventory still ends clean. `-force` lets the retry overwrite leftover artefacts (e.g. a partial Packer manifest). Tunable via `MAX_ATTEMPTS` env var on the step (default 2).
+`-on-error=abort` leaves the failing VM running and intact so the downstream "Capture console screenshot" step can grab a PNG of whatever's on screen at the failure point. Before a retry, the loop destroys the failed attempt's VM so the next attempt doesn't collide on `vm_name`. After the final attempt, the "Destroy orphaned VM" step does the same once the screenshot has been taken. Both destroy only VMs that vCenter reports as `config.template=false`: the leg's glob (e.g. `ubuntu-2404-*`) also matches the retained and quarantined templates, which must survive. `-force` lets the retry overwrite leftover artefacts (e.g. a partial Packer manifest). Tunable via `MAX_ATTEMPTS` env var on the step (default 2).
 
 ## Workflow: upload-isos
 
@@ -500,7 +519,7 @@ workflow_dispatch inputs:
   ubuntu_versions  → "2204 2404 2604" (default) or any subset
   windows_versions → "" (default), any of "2025 2022 2019 11", or "all"
   extra_isos       → "" (default), extras slugs, or "all"
-  content_library  → "Packer-ISOs" (default)
+  content_library  → "" (default: CONTENT_LIBRARY repo variable, else Packer-ISOs)
   download_dir     → "/var/tmp/packer-isos" (default)
   keep_downloads   → false | true
   skip_checksum    → false | true

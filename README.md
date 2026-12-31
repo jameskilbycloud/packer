@@ -56,11 +56,12 @@ packer/
 ├── SECURITY.md                     # Disclosure policy + known posture
 ├── LICENSE                         # MIT
 │
-├── packer.pkr.hcl                  # Plugin requirements (vsphere ≥ 2.1.2)
+├── packer.pkr.hcl                  # Plugin requirements (vsphere ~> 2.3.0, pinned)
 ├── variables.pkr.hcl               # All variable declarations + defaults
 ├── locals.pkr.hcl                  # Shared locals: build_date, ssh_timeout
+├── data.pkr.hcl                    # Content Library ISO lookups (one data source per release)
 │
-├── ubuntu.pkr.hcl                  # All 3 LTS releases (server + desktop sources + builds)
+├── ubuntu.pkr.hcl                  # All 3 LTS releases: server + desktop sources (+ Xubuntu on 24.04) and builds
 │
 ├── templates/
 │   ├── server-user-data.pkrtpl     # Cloud-init autoinstall (server, all versions)
@@ -79,8 +80,11 @@ packer/
 │   ├── finalize.sh                 # Last provisioner: remove build-time pwauth + sudoers drop-ins
 │   ├── goss-validate.sh            # Goss smoke runner (in-build + post-publish)
 │   ├── smoke-test.sh               # Clone just-built template, boot, re-run goss
+│   ├── promote-library-item.sh     # After smoke passes: swap <item>-candidate in as the live library item
 │   ├── prune-templates.sh          # Retention policy: keep last N per (version, type)
-│   └── quarantine-template.sh      # Rename a failing template aside instead of destroying it
+│   ├── quarantine-template.sh      # Rename a failing template aside instead of destroying it
+│   ├── check-goss-drift.sh         # Pre-commit: in-build and clone goss specs keep the same assertions
+│   └── seed-github-secrets.{sh,ps1} # Bulk-set repo secrets + variables from .secrets.env
 │
 ├── goss/
 │   ├── server.yaml                 # In-build assertions for server templates
@@ -91,18 +95,21 @@ packer/
 │   └── xubuntu-clone.yaml          # Post-publish smoke assertions on a Xubuntu clone
 │
 ├── docs/
-│   └── operations.md               # Operator reference: runner, perms, workflows, troubleshooting
+│   ├── operations.md               # Operator reference: runner, perms, workflows, troubleshooting
+│   └── github-actions-flow.excalidraw # Workflow diagram
 │
 ├── manifests/                      # Build manifests written here after each run (JSON gitignored)
 │
-├── .pre-commit-config.yaml         # Pre-commit hook chain (shellcheck, yamllint, gitleaks, packer-fmt)
+├── .pre-commit-config.yaml         # Pre-commit hook chain (shellcheck, yamllint, gitleaks, packer-fmt, goss-drift)
 ├── .yamllint.yml                   # yamllint rules
+├── .secrets.env.example            # Template for the secret seeders
 │
 └── .github/
     ├── CODEOWNERS                  # Review routing
     ├── ISSUE_TEMPLATE/             # Bug / feature / config
     ├── pull_request_template.md
     ├── dependabot.yml              # Weekly action + module updates
+    ├── actions/install-verified-binary/ # Checksum-verified packer / govc install
     └── workflows/
         ├── validate.yml            # PR fmt + packer validate
         ├── pre-commit.yml          # Pre-commit hooks (gitleaks, yamllint, shellcheck, …)
@@ -159,6 +166,7 @@ For zero-sudo operation, also pre-install `packer`, `xorriso`, and `govc` as roo
 | vCenter connection | `VSPHERE_SERVER`, `VSPHERE_USER`, `VSPHERE_PASSWORD`, `VSPHERE_DATACENTER`, `VSPHERE_CLUSTER` (or `VSPHERE_HOST`), `VSPHERE_DATASTORE`, `VSPHERE_NETWORK`, `VSPHERE_FOLDER`, `VSPHERE_ISO_LIBRARY_DATASTORE` (upload only) |
 | Build credentials | `BUILD_USERNAME`, `BUILD_PASSWORD`, `BUILD_PASSWORD_ENCRYPTED` |
 | Optional (admin account on built images) | `ADMIN_USERNAME`, `ADMIN_GITHUB_USER` — leave unset to skip admin-user creation in `setup.sh` |
+| Optional (connection / notifications) | `VSPHERE_INSECURE` (`true` to skip TLS verification), `SLACK_WEBHOOK_URL` (build success / failure messages) |
 | Optional (VMC smoke test) | `SMOKE_SSH_PUBLIC_KEY`, `SMOKE_SSH_PRIVATE_KEY` — an SSH keypair for the post-publish smoke test. **Required on VMware Cloud on AWS (VMC)**, where the default guest-ops path can't reach the ESXi host; leave both unset elsewhere. See [docs/operations.md → Post-publish smoke test](docs/operations.md#post-publish-smoke-test). |
 
 For `BUILD_PASSWORD_ENCRYPTED` you need a SHA-512 hash. Generate it on the runner VM (or any Linux shell — Codespace, WSL, an existing server):
@@ -179,6 +187,9 @@ Paste the `$6$…` output into the secret value field.
 | `RUNNER_LABEL` | `self-hosted` | Override if you registered the runner with a custom label |
 | `TEMPLATE_RETENTION_COUNT` | `2` | Templates kept per `(version, role)` after prune |
 | `TEMPLATE_PRUNE_DRY_RUN` | `false` | Set `true` to preview destroy plans before the first real prune |
+| `TEMPLATE_CONTENT_LIBRARY` | the ISO library | Publish finished templates to a different Content Library than the ISOs |
+| `QUARANTINE_RETAIN_DAYS` | `30` | `rotate-templates` deletes quarantined templates older than this (`0` = never) |
+| `PREFLIGHT_MIN_FREE_GB` | `60` | Free space the pre-flight check requires on `VSPHERE_DATASTORE` |
 
 ### 6. Seed the Content Library with ISOs
 
@@ -210,7 +221,7 @@ Triggered from **Actions → Upload ISOs to Content Library → Run workflow**. 
 |---|---|---|
 | `ubuntu_versions` | `2204 2404 2604` | Space-separated versions to process (blank for none) |
 | `extra_isos` | `""` | Space-separated slugs from the [extras catalogue](#extras-catalogue-opt-in), or `all`. Blank skips extras entirely. |
-| `content_library` | `Packer-ISOs` | Content Library name to create or reuse |
+| `content_library` | `""` | Content Library name to create or reuse. Blank uses the `CONTENT_LIBRARY` repo variable, else `Packer-ISOs` |
 | `download_dir` | `/var/tmp/packer-isos` | Runner-side directory for ISO downloads |
 | `keep_downloads` | `false` | `true` keeps the local copy after upload (useful when uploading to multiple vCenters) |
 | `skip_checksum` | `false` | `true` skips SHA256 verification (not recommended) |
@@ -492,36 +503,26 @@ ansible = {
 
 ### Static IP instead of DHCP
 
-Edit the network section in the relevant `templates/*-user-data.pkrtpl`. The 22.04 / 24.04 templates use the legacy doubly-nested form (`network: { network: { version: 2, ... } }`); the 26.04 templates use the single-level form documented by current subiquity.
-
-For 22.04 / 24.04 (`templates/{server,desktop}-user-data.pkrtpl`):
+Edit the `network:` section in `templates/server-user-data.pkrtpl` and/or `templates/desktop-user-data.pkrtpl`. One file serves all three releases, and it uses the doubly-nested `network: { network: { version: 2, … } }` form that subiquity accepts on 22.04, 24.04 and 26.04. Keep that nesting, and replace the DHCP interface with a static one:
 
 ```yaml
-network:
   network:
-    version: 2
-    ethernets:
-      ens192:
-        dhcp4: false
-        addresses: [192.168.1.50/24]
-        gateway4: 192.168.1.1
-        nameservers:
-          addresses: [1.1.1.1, 8.8.8.8]
+    network:
+      version: 2
+      ethernets:
+        mainif:
+          match:
+            driver: vmxnet3
+          dhcp4: false
+          addresses: [192.168.1.50/24]
+          routes:
+            - to: default
+              via: 192.168.1.1
+          nameservers:
+            addresses: [1.1.1.1, 8.8.8.8]
 ```
 
-For 26.04 (same shared `templates/{server,desktop}-user-data.pkrtpl` as 22.04 / 24.04 — the version-specific 2604 templates were merged into the shared ones in v1.0.0):
-
-```yaml
-network:
-  version: 2
-  ethernets:
-    ens192:
-      dhcp4: false
-      addresses: [192.168.1.50/24]
-      gateway4: 192.168.1.1
-      nameservers:
-        addresses: [1.1.1.1, 8.8.8.8]
-```
+`routes` replaces the deprecated `gateway4`. A static address is baked into every clone of the template, so this only suits a one-off build. For normal use keep DHCP and set addresses on the clones. Note that the build still needs to reach the VM over SSH, so the address must be routable from the runner.
 
 ### Different storage layout
 
