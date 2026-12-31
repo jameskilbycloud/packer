@@ -308,6 +308,11 @@ install_hint() {
     fi
 }
 
+# Prints each distinct checksum algorithm the project file uses, one per line.
+list_checksum_algorithms() {
+    jq -r '[.. | objects | .checksum_algorithm? // empty | ascii_downcase] | unique[]' "$json_path"
+}
+
 # Prints the result of each dependency check, and fails when a required one is missing.
 check_dependencies() {
     local cmd algorithm found missing=false http_client=false

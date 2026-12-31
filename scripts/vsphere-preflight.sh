@@ -64,7 +64,7 @@ fi
 # ── 3. Cluster / host reachable (only checks what was set) ────────────────────
 if [[ -n "${VSPHERE_CLUSTER:-}" ]]; then
   echo "==> Cluster"
-  if govc find -type c -name "${VSPHERE_CLUSTER}" 2>/dev/null | grep -q .; then
+  if [[ -n "$(govc find -type c -name "${VSPHERE_CLUSTER}" 2>/dev/null)" ]]; then
     ok "Cluster '${VSPHERE_CLUSTER}' reachable"
   else
     bad "Cluster '${VSPHERE_CLUSTER}' not found"
@@ -72,7 +72,7 @@ if [[ -n "${VSPHERE_CLUSTER:-}" ]]; then
 fi
 if [[ -n "${VSPHERE_HOST:-}" ]]; then
   echo "==> Host"
-  if govc find -type h -name "${VSPHERE_HOST}" 2>/dev/null | grep -q .; then
+  if [[ -n "$(govc find -type h -name "${VSPHERE_HOST}" 2>/dev/null)" ]]; then
     ok "Host '${VSPHERE_HOST}' reachable"
   else
     bad "Host '${VSPHERE_HOST}' not found"
@@ -92,7 +92,7 @@ ds_json=$(govc datastore.info -json "${VSPHERE_DATASTORE}" 2>&1) || ds_json=""
 # whenever the installed govc emits the lowercase form — preflight had
 # a regression where it reported a healthy datastore as unreachable until
 # the case-insensitive match was added.
-if [[ -z "${ds_json}" ]] || ! printf '%s' "${ds_json}" | grep -qiE '"freespace"'; then
+if [[ -z "${ds_json}" ]] || ! grep -qiE '"freespace"' <<< "${ds_json}"; then
   bad "Datastore '${VSPHERE_DATASTORE}' not reachable:"
   printf '%s\n' "${ds_json}" | sed 's/^/        /'
 else

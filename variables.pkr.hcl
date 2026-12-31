@@ -39,7 +39,7 @@ variable "vsphere_cluster" {
   default     = ""
   # Note: "exactly one of vsphere_cluster / vsphere_host" cannot be enforced
   # here — Packer variable validation blocks may only reference their own
-  # variable, not vsphere_host. The locals ternary in each ubuntu-*.pkr.hcl
+  # variable, not vsphere_host. The ternary in each source in ubuntu.pkr.hcl
   # turns "" into null and lets the builder pick whichever is set; if both are
   # empty the build fails fast at clone with a placement error.
 }
