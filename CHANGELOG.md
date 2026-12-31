@@ -8,6 +8,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **`check-tool-updates` workflow** (Mondays 06:30 UTC) for the versions
+  Dependabot can't track. `scripts/check-tool-updates.sh` compares the
+  vsphere plugin pin (a newer minor than `~>` allows) and the pre-commit
+  hook revs against their latest releases and opens one bump PR, and
+  compares the runner's `packer` and `govc` against theirs and keeps a
+  "Runner tools out of date" issue current. Its first run will propose
+  vsphere `~> 2.3.0` → `~> 2.5.0` and newer pre-commit-hooks, shellcheck,
+  yamllint and gitleaks, and report packer 1.15.4 → 1.16.3 on the runner.
+
 - **Xubuntu 24.04 desktop template (`ubuntu-2404-xubuntu`).** Xfce on
   LightDM, X11 only, for tools that capture the screen or send input through
   X11 and don't support Wayland (for example NVIDIA NOCA's computer-use

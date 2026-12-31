@@ -72,6 +72,7 @@ packer/
 │   ├── download.sh / download.ps1  # Download + verify an ISO locally (menu or flags; bash or PowerShell)
 │   ├── iso-catalog.json            # ISO catalogue for download.sh / download.ps1
 │   ├── check-iso-updates.sh        # Detect new Ubuntu point releases; --apply rewrites refs
+│   ├── check-tool-updates.sh       # Detect a newer vsphere plugin / pre-commit hooks / runner tools
 │   ├── vsphere-preflight.sh        # Fast pre-build health check (vCenter, datastore, library)
 │   ├── lint-user-data.sh           # Render *-user-data.pkrtpl + `cloud-init schema` validate
 │   ├── setup.sh                    # Post-install: upgrade, SSH hardening, host key wipe
@@ -117,7 +118,7 @@ packer/
     ├── CODEOWNERS                  # Review routing
     ├── ISSUE_TEMPLATE/             # Bug / feature / config
     ├── pull_request_template.md
-    ├── dependabot.yml              # Weekly action + module updates
+    ├── dependabot.yml              # Weekly GitHub Actions updates
     ├── actions/install-verified-binary/ # Checksum-verified packer / govc install
     └── workflows/
         ├── validate.yml            # PR fmt + packer validate
@@ -126,6 +127,7 @@ packer/
         ├── build-templates.yml     # Packer build + post-publish smoke + prune
         ├── upload-isos.yml         # ISO uploads, manual + auto-dispatched
         ├── check-iso-updates.yml   # Mon 06:00 UTC: bump PR + auto-upload on drift
+        ├── check-tool-updates.yml  # Mon 06:30 UTC: plugin + hook bump PR, runner-tools issue
         └── rotate-templates.yml    # 1st of month 03:00 UTC: prune all groups
 ```
 
@@ -157,7 +159,7 @@ Click **Fork** on github.com. The workflows ship with the repo so they're enable
 - Set to **Read and write permissions**
 - Tick **Allow GitHub Actions to create and approve pull requests**
 
-Without these, `check-iso-updates` can't open the weekly bump PR or auto-dispatch the upload. See [docs/operations.md → GitHub Actions permissions](docs/operations.md#github-actions) for the per-workflow detail.
+Without these, `check-iso-updates` and `check-tool-updates` can't open their weekly bump PRs or auto-dispatch the upload. See [docs/operations.md → GitHub Actions permissions](docs/operations.md#github-actions) for the per-workflow detail.
 
 ### 3. Register the self-hosted runner
 
@@ -216,6 +218,7 @@ After this initial setup the pipeline runs itself:
 |---|---|
 | Sundays 02:00 UTC | Rebuild every template, picking up the latest security patches |
 | Mondays 06:00 UTC | Check Ubuntu for new ISO point releases; open a bump PR + dispatch the upload if drift is found |
+| Mondays 06:30 UTC | Check the Packer plugin pin and pre-commit hooks for newer releases (bump PR), and the runner's packer / govc (issue) |
 | 1st of each month 03:00 UTC | Prune old templates per the retention policy |
 | Every PR | `packer fmt` + `packer validate` + pre-commit hooks |
 | Every successful build | Goss smoke test against a freshly-cloned template |
