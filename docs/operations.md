@@ -559,6 +559,22 @@ workflow_dispatch inputs:
 
 The single source of truth for the "current" filename is the `ISO_FILENAME` map in `scripts/upload-isos.sh` — the detection script reads from there to avoid maintaining a duplicate list. If you ever want to dry-run the detection by hand, the script can be invoked directly (`bash scripts/check-iso-updates.sh` for detect-only, `bash scripts/check-iso-updates.sh --apply` to rewrite filenames across tracked files), but the scheduled workflow handles this automatically.
 
+## Workflow: check-tool-updates
+
+**File:** [`.github/workflows/check-tool-updates.yml`](../.github/workflows/check-tool-updates.yml)
+
+**Triggers:** every Monday at 06:30 UTC, and manually.
+
+Dependabot ([`.github/dependabot.yml`](../.github/dependabot.yml)) keeps the GitHub Actions current. It can't read the Packer plugin block or pre-commit revs, so this workflow runs [`scripts/check-tool-updates.sh`](../scripts/check-tool-updates.sh):
+
+| What | Drift means | Action |
+|---|---|---|
+| vsphere plugin pin in `packer.pkr.hcl` | a newer **minor** than the `~>` pin (patches are adopted automatically) | bump PR: `~> <major>.<minor>.0` of the latest |
+| `rev:` of each GitHub-hosted repo in `.pre-commit-config.yaml` | a newer plain version tag | bump PR |
+| `packer` and `govc` on the self-hosted runner | an older version than the latest release | a "Runner tools out of date" issue, updated weekly and closed once current |
+
+One PR, `chore(deps): bump Packer plugin and pre-commit hooks`, carries every bump; while it is open, later runs don't open another. Because it is opened with `GITHUB_TOKEN`, its checks don't start by themselves: close and reopen it to run them. A plugin bump also deserves one real `build-templates` run on the PR branch before merging. Run the script by hand with `bash scripts/check-tool-updates.sh` (report) or `--apply` (rewrite the pins).
+
 ## Workflow: rotate-templates
 
 **File:** [`.github/workflows/rotate-templates.yml`](../.github/workflows/rotate-templates.yml)

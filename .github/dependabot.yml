@@ -2,8 +2,8 @@ version: 2
 updates:
   # GitHub Actions versions used in .github/workflows/*.yml. Dependabot opens
   # a PR for each updated action; review and merge as you'd handle any other
-  # dependency bump. The Packer plugin pin in `packer.pkr.hcl` is hand-managed
-  # because Dependabot has no native support for the HCL plugin block.
+  # dependency bump. Dependabot can't read the Packer plugin pin in
+  # `packer.pkr.hcl` or the pre-commit revs; check-tool-updates.yml covers those.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
