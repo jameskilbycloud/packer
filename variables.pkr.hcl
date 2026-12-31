@@ -66,6 +66,12 @@ variable "vsphere_folder" {
   default     = "packer"
 }
 
+variable "vm_name_prefix" {
+  type        = string
+  description = "Prefix for the inventory VM / template name. Empty (the default, for local builds) names the template ubuntu-<ver>-<role>-<date> straight away. CI sets \"candidate-\" so an untested build never sits in the inventory under a name a consumer would clone: the template is renamed to its real name only after the smoke test passes (scripts/promote-template.sh), and a same-day rebuild with -force overwrites only the earlier candidate, never the tested template."
+  default     = ""
+}
+
 variable "git_commit" {
   type        = string
   description = "Short git commit SHA stamped into the VM notes field. Set automatically by the GitHub Actions workflow via GITHUB_SHA. Defaults to 'unknown' for local builds."

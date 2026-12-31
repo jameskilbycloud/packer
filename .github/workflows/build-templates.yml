@@ -116,8 +116,10 @@ jobs:
           #              + desktop), 3 for combined 2404 (adds xubuntu), 1 for
           #              single-target
           #   manifest — manifest filename stem (matches `name` in build {} block)
-          #   vm_glob  — VM-name pattern for candidate cleanup, failure
-          #              screenshots / orphan cleanup, and prune
+          #   vm_glob  — VM-name pattern of the leg's templates. The build
+          #              steps prepend "candidate-" (vm_name_prefix) for stale
+          #              candidate clearing, failure screenshots and orphan
+          #              cleanup, so they never match a tested template
           case "${TARGET}" in
             2204-server)  BUILDS='[{"version":"2204","label":"2204-server", "only":"ubuntu-2204.vsphere-iso.ubuntu-2204-server", "parallel":1,"manifest":"ubuntu-2204","vm_glob":"ubuntu-2204-server-*"}]' ;;
             2204-desktop) BUILDS='[{"version":"2204","label":"2204-desktop","only":"ubuntu-2204.vsphere-iso.ubuntu-2204-desktop","parallel":1,"manifest":"ubuntu-2204","vm_glob":"ubuntu-2204-desktop-*"}]' ;;
@@ -163,7 +165,9 @@ jobs:
           #   label      — short human label (matches build label for single
           #                target, expands to <ver>-<role> for combined)
           #   role       — "server" | "desktop" (xubuntu counts as desktop)
-          #   glob       — govc -name pattern to locate the just-built template
+          #   glob       — govc -name pattern of the role's templates. Smoke,
+          #                promote and quarantine prepend "candidate-" to find
+          #                this run's build; prune uses it as-is
           #   goss_spec  — relative path to the goss spec file
           case "${TARGET}" in
             2204-server)  SMOKE='[{"label":"2204-server", "role":"server", "glob":"ubuntu-2204-server-*", "goss_spec":"goss/server-clone.yaml"}]' ;;
@@ -454,6 +458,7 @@ jobs:
           vsphere_iso_content_library = "${{ vars.CONTENT_LIBRARY || 'Packer-ISOs' }}"
           vsphere_template_content_library = "${{ vars.TEMPLATE_CONTENT_LIBRARY || vars.CONTENT_LIBRARY || 'Packer-ISOs' }}"
           vsphere_template_library_item_suffix = "-candidate"
+          vm_name_prefix              = "candidate-"
           build_username              = "${{ secrets.BUILD_USERNAME || 'ubuntu' }}"
           build_password              = "${{ secrets.BUILD_PASSWORD }}"
           build_password_encrypted    = "${{ secrets.BUILD_PASSWORD_ENCRYPTED }}"
@@ -509,14 +514,14 @@ jobs:
         id: build-start
         run: echo "start_epoch=$(date -u +%s)" >> "$GITHUB_OUTPUT"
 
-      # ── Clear stale Content Library candidates ───────────────────────────────
-      # Packer publishes to "ubuntu-<label>-candidate"; the smoke job promotes
-      # it to the live name only if smoke passes. A candidate left over from an
-      # earlier failed smoke must not survive into this run: if this build then
-      # failed before publishing, smoke could pass against an older live
-      # template and promote the stale (failed) candidate. Removing them here
-      # means any candidate the smoke job sees was published by THIS run.
-      - name: Clear stale Content Library candidates
+      # ── Clear stale candidates ───────────────────────────────────────────────
+      # CI builds "candidate-ubuntu-<ver>-<role>-<date>" templates and
+      # "ubuntu-<label>-candidate" library items; the smoke job gives them
+      # their real names only if smoke passes. Leftovers from an earlier
+      # cancelled or failed run are untested and must not be what this run's
+      # smoke tests or promotes, so remove them before Packer runs. See
+      # scripts/clear-stale-candidates.sh.
+      - name: Clear stale candidates
         if: needs.resolve-targets.outputs.dry_run == 'false'
         env:
           GOVC_URL:        ${{ secrets.VSPHERE_SERVER }}
@@ -585,7 +590,9 @@ jobs:
           MAX_ATTEMPTS: '2'
           PACKER_ONLY:     ${{ matrix.only }}
           PARALLEL_BUILDS: ${{ matrix.parallel }}
-          NAME_PATTERN:    ${{ matrix.vm_glob }}
+          # CI builds candidate-<name> VMs (vm_name_prefix), so the pre-retry
+          # cleanup can never match a tested template.
+          NAME_PATTERN:    candidate-${{ matrix.vm_glob }}
         run: bash scripts/packer-build-retry.sh
 
       # ── Capture console screenshot of failing VM(s) ─────────────────────────
@@ -598,7 +605,7 @@ jobs:
       #
       # `govc vm.console -capture` opens a WebMKS console connection and grabs
       # one frame as PNG. Doesn't disturb the running guest. We capture every
-      # non-template VM matching the build's vm_glob and upload as artefacts.
+      # non-template candidate VM of this leg and upload them as artefacts.
       - name: Capture console screenshot of failing VM
         if: (cancelled() || failure()) && needs.resolve-targets.outputs.dry_run == 'false'
         env:
@@ -607,7 +614,7 @@ jobs:
           GOVC_PASSWORD:   ${{ secrets.VSPHERE_PASSWORD }}
           GOVC_INSECURE:   ${{ vars.VSPHERE_INSECURE || secrets.VSPHERE_INSECURE || 'false' }}
           GOVC_DATACENTER: ${{ secrets.VSPHERE_DATACENTER }}
-          NAME_PATTERN:    ${{ matrix.vm_glob }}
+          NAME_PATTERN:    candidate-${{ matrix.vm_glob }}
           SHOT_DIR:        screenshots-${{ matrix.label }}
         run: bash scripts/capture-vm-screenshots.sh
 
@@ -634,7 +641,7 @@ jobs:
           GOVC_PASSWORD:   ${{ secrets.VSPHERE_PASSWORD }}
           GOVC_INSECURE:   ${{ vars.VSPHERE_INSECURE || secrets.VSPHERE_INSECURE || 'false' }}
           GOVC_DATACENTER: ${{ secrets.VSPHERE_DATACENTER }}
-          NAME_PATTERN:    ${{ matrix.vm_glob }}
+          NAME_PATTERN:    candidate-${{ matrix.vm_glob }}
         run: bash scripts/destroy-build-vms.sh
 
       # ── Upload logs ──────────────────────────────────────────────────────────
@@ -819,42 +826,6 @@ jobs:
           path: build-metrics-${{ matrix.label }}.json
           retention-days: 90
 
-      # ── Prune old templates ─────────────────────────────────────────────────
-      # Lifecycle policy: retain the most recent N templates per (version, type)
-      # group and destroy the rest. Without this, every weekly build leaves a
-      # fresh dated template in vSphere forever — ~52 per variant per year.
-      #
-      # Implementation lives in scripts/prune-templates.sh and is also called
-      # by the standalone rotate-templates.yml workflow on a monthly schedule.
-      #
-      # Configurable via repo variables:
-      #   TEMPLATE_RETENTION_COUNT  — how many to keep per group  (default: 2,
-      #                                i.e. current + one rollback target)
-      #   TEMPLATE_PRUNE_DRY_RUN    — "true" prints intent but does not destroy
-      #                                (default: false). Use this on first
-      #                                roll-out to confirm the right entries
-      #                                are being identified.
-      #
-      # Note: this in-build prune runs in the same job as `packer build` so it
-      # only sees templates that match THIS matrix entry's vm_glob (server xor
-      # desktop xor both, depending on the build target). The standalone
-      # rotate-templates.yml workflow prunes ALL groups in one pass.
-      - name: Prune old templates
-        if: success() && needs.resolve-targets.outputs.dry_run == 'false'
-        env:
-          GOVC_URL:        ${{ secrets.VSPHERE_SERVER }}
-          GOVC_USERNAME:   ${{ secrets.VSPHERE_USER }}
-          GOVC_PASSWORD:   ${{ secrets.VSPHERE_PASSWORD }}
-          GOVC_INSECURE:   ${{ vars.VSPHERE_INSECURE || secrets.VSPHERE_INSECURE || 'false' }}
-          GOVC_DATACENTER: ${{ secrets.VSPHERE_DATACENTER }}
-          NAME_PATTERN:    ${{ matrix.vm_glob }}
-          RETAIN:          ${{ vars.TEMPLATE_RETENTION_COUNT || '2' }}
-          DRY_RUN:         ${{ vars.TEMPLATE_PRUNE_DRY_RUN || 'false' }}
-          # Quarantine retention is owned by the monthly rotate-templates.yml so
-          # it runs once per cycle, not once per matrix build. Disable it here.
-          QUARANTINE_RETAIN_DAYS: "0"
-        run: bash scripts/prune-templates.sh
-
       # ── Slack notifications ──────────────────────────────────────────────────
       - name: Notify Slack — success
         if: success() && needs.resolve-targets.outputs.dry_run == 'false'
@@ -928,6 +899,12 @@ jobs:
   #
   # Matrix: one entry per (version, role) — combined builds fan out so each
   # produced template gets its own smoke run.
+  #
+  # The template under test is this run's candidate-<name>. Pass → promote
+  # the template (real name), promote the library item, prune. Fail →
+  # quarantine the candidate. Either way, consumers only ever see tested
+  # templates under the real name. A leg whose build failed has no candidate,
+  # so its smoke fails at once instead of re-testing an older template.
   smoke:
     name: Smoke ubuntu-${{ matrix.label }}
     needs: [resolve-targets, build]
@@ -977,7 +954,8 @@ jobs:
           # Its pubkey must be in SMOKE_SSH_PUBLIC_KEY (baked into the template
           # at build time). Unset → guest-ops mode, unchanged behaviour.
           SMOKE_SSH_PRIVATE_KEY: ${{ secrets.SMOKE_SSH_PRIVATE_KEY }}
-          TEMPLATE_PATTERN:  ${{ matrix.glob }}
+          # The candidate this run built, never an older tested template.
+          TEMPLATE_PATTERN:  candidate-${{ matrix.glob }}
           GOSS_SPEC:         ${{ matrix.goss_spec }}
           # smoke-test.sh writes PNGs here on failure (govc vm.console -capture
           # works even when guest.run / VMware Tools can't respond — covers the
@@ -985,6 +963,22 @@ jobs:
           # dump can't surface anything).
           SMOKE_SCREENSHOT_DIR: ./smoke-screenshots-${{ matrix.label }}
         run: bash scripts/smoke-test.sh
+
+      # ── Promote the template (smoke passed only) ─────────────────────────────
+      # Renames candidate-ubuntu-<ver>-<role>-<date> to its real name, so a
+      # consumer cloning "the newest ubuntu-2404-server-*" only ever gets a
+      # tested build. An earlier same-day template is replaced only after this
+      # one has passed smoke. See scripts/promote-template.sh.
+      - name: Promote template
+        env:
+          GOVC_URL:         ${{ secrets.VSPHERE_SERVER }}
+          GOVC_USERNAME:    ${{ secrets.VSPHERE_USER }}
+          GOVC_PASSWORD:    ${{ secrets.VSPHERE_PASSWORD }}
+          GOVC_INSECURE:    ${{ vars.VSPHERE_INSECURE || secrets.VSPHERE_INSECURE || 'false' }}
+          GOVC_DATACENTER:  ${{ secrets.VSPHERE_DATACENTER }}
+          TEMPLATE_PATTERN: candidate-${{ matrix.glob }}
+          RUN_NUMBER:       ${{ github.run_number }}
+        run: bash scripts/promote-template.sh
 
       # ── Promote the Content Library item (smoke passed only) ─────────────────
       # The build publishes to "ubuntu-<label>-candidate", not the live item,
@@ -1003,6 +997,27 @@ jobs:
           LIBRARY:         ${{ vars.TEMPLATE_CONTENT_LIBRARY || vars.CONTENT_LIBRARY || 'Packer-ISOs' }}
           ITEM:            ubuntu-${{ matrix.label }}
         run: bash scripts/promote-library-item.sh
+
+      # ── Prune old templates (smoke passed only) ─────────────────────────────
+      # Runs here, after promotion, rather than in the build job: only tested
+      # templates are counted, and a failed build or smoke never reduces the
+      # retained set. Per (version, role), using the smoke leg's glob.
+      # rotate-templates.yml prunes ALL groups in one monthly pass.
+      - name: Prune old templates
+        if: success()
+        env:
+          GOVC_URL:        ${{ secrets.VSPHERE_SERVER }}
+          GOVC_USERNAME:   ${{ secrets.VSPHERE_USER }}
+          GOVC_PASSWORD:   ${{ secrets.VSPHERE_PASSWORD }}
+          GOVC_INSECURE:   ${{ vars.VSPHERE_INSECURE || secrets.VSPHERE_INSECURE || 'false' }}
+          GOVC_DATACENTER: ${{ secrets.VSPHERE_DATACENTER }}
+          NAME_PATTERN:    ${{ matrix.glob }}
+          RETAIN:          ${{ vars.TEMPLATE_RETENTION_COUNT || '2' }}
+          DRY_RUN:         ${{ vars.TEMPLATE_PRUNE_DRY_RUN || 'false' }}
+          # Quarantine retention is owned by the monthly rotate-templates.yml so
+          # it runs once per cycle, not once per smoke leg. Disable it here.
+          QUARANTINE_RETAIN_DAYS: "0"
+        run: bash scripts/prune-templates.sh
 
       # ── Upload smoke console screenshots ─────────────────────────────────────
       # Only fires on smoke failure; captures whatever the clone's video output
@@ -1035,7 +1050,8 @@ jobs:
           GOVC_INSECURE:    ${{ vars.VSPHERE_INSECURE || secrets.VSPHERE_INSECURE || 'false' }}
           GOVC_DATACENTER:  ${{ secrets.VSPHERE_DATACENTER }}
           VSPHERE_FOLDER:   ${{ secrets.VSPHERE_FOLDER || 'packer' }}
-          TEMPLATE_PATTERN: ${{ matrix.glob }}
+          TEMPLATE_PATTERN: candidate-${{ matrix.glob }}
+          CANDIDATE_PREFIX: candidate-
           RUN_NUMBER:       ${{ github.run_number }}
           RUN_URL:          ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: bash scripts/quarantine-template.sh

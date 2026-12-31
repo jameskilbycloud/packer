@@ -286,14 +286,13 @@ This gives fast feedback (typically under 2 minutes) on every PR with no infrast
 2. Matrix entries run **sequentially** on the self-hosted runner (`max-parallel: 1`) — one Packer process at a time. Where applicable, parallelism happens *inside* a single Packer process via `-parallel-builds` (combined "ubuntu-XXXX.*" runs build server + desktop together: 2 for 22.04 / 26.04, 3 for 24.04, which adds Xubuntu)
 3. **Pre-flight secrets check** — fails immediately with a clear list of any missing secrets before any tools are installed
 4. Installs Packer via direct binary download (codename-independent — works on any Ubuntu release), runs `packer init`, then `packer validate`
-5. Runs `packer build` with `PACKER_LOG=1` for full debug output
-6. Uploads the Packer log and build manifest as workflow artifacts
-7. **Prunes old templates** — retains the most-recent N templates per `(version, type)` group and destroys the rest (see [Template lifecycle](#template-lifecycle))
-8. **Clears stale Content Library candidates** before Packer runs, then publishes this build to `<item>-candidate` (see [Promoting the Content Library item](#promoting-the-content-library-item))
-9. **Captures build metrics** — emits `build-metrics-<label>-<run>.json` (90-day artifact) with duration, packer + plugin versions, GitHub run/actor/event/sha, and the embedded Packer manifest. The same fields are rendered to `$GITHUB_STEP_SUMMARY` so they show in the run UI without downloading the artifact (see [Build metrics](#build-metrics))
-10. Always deletes the temporary credentials file and the ephemeral build SSH key, even on failure
+5. **Clears stale candidates**: leftover `candidate-*` templates and `<item>-candidate` library items from an earlier cancelled or failed run (see [Candidate templates](#candidate-templates))
+6. Runs `packer build` with `PACKER_LOG=1` for full debug output. CI builds `candidate-ubuntu-<ver>-<role>-<date>` and publishes to `<item>-candidate`
+7. Uploads the Packer log and build manifest as workflow artifacts
+8. **Captures build metrics** — emits `build-metrics-<label>-<run>.json` (90-day artifact) with duration, packer + plugin versions, GitHub run/actor/event/sha, and the embedded Packer manifest. The same fields are rendered to `$GITHUB_STEP_SUMMARY` so they show in the run UI without downloading the artifact (see [Build metrics](#build-metrics))
+9. Always deletes the temporary credentials file and the ephemeral build SSH key, even on failure
 
-Once the build job succeeds for a matrix entry, the [`smoke`](#post-publish-smoke-test) job clones the produced template and exercises its first-boot behaviour.
+Once the build job finishes, the [`smoke`](#post-publish-smoke-test) job clones each candidate template and exercises its first-boot behaviour. If smoke passes it gives the template its real name, promotes the library item and prunes old templates (see [Template lifecycle](#template-lifecycle)); if smoke fails it quarantines the candidate.
 
 **Running manually:**
 
@@ -307,9 +306,9 @@ workflow_dispatch inputs:
 
 ## Template lifecycle
 
-After every successful build the workflow prunes older templates so vSphere does not silently accumulate ~52 dated templates per variant per year. Pruning is grouped by `(version, type)` — `ubuntu-2604-server-*` and `ubuntu-2604-desktop-*` are independent groups, so a combined "build both" run keeps N of each, not N total interleaved.
+After every template that passes smoke, the workflow prunes older templates so vSphere does not silently accumulate ~52 dated templates per variant per year. Pruning is grouped by `(version, type)` — `ubuntu-2604-server-*` and `ubuntu-2604-desktop-*` are independent groups, so a combined "build both" run keeps N of each, not N total interleaved.
 
-Implementation lives in [`scripts/prune-templates.sh`](../scripts/prune-templates.sh). It is called from two places: the in-build step in [`build-templates.yml`](../.github/workflows/build-templates.yml) (which only sees the just-built variant) and the standalone [`rotate-templates.yml`](../.github/workflows/rotate-templates.yml) workflow (which prunes every group in one pass).
+Implementation lives in [`scripts/prune-templates.sh`](../scripts/prune-templates.sh). It is called from two places: the smoke job in [`build-templates.yml`](../.github/workflows/build-templates.yml), after the candidate is promoted (it only sees that `(version, role)`), and the standalone [`rotate-templates.yml`](../.github/workflows/rotate-templates.yml) workflow (which prunes every group in one pass).
 
 Configure via repository variables (**Settings → Secrets and variables → Actions → Variables**):
 
@@ -321,7 +320,8 @@ Configure via repository variables (**Settings → Secrets and variables → Act
 
 Safety properties of the prune step:
 
-- Only runs after `success() && dry_run == false` — a failed build, or a packer dry-run, never destroys anything.
+- Only runs once smoke has passed and the candidate has its real name: a failed build, a failed smoke, or a dry run never destroys anything, so the retained set is always N tested templates.
+- Candidates (`candidate-*`) don't match the group globs, so an untested build never counts towards retention.
 - Only acts on items that are actually templates (`govc object.collect -s <vm> config.template` returns `true`) — a concurrent build's WIP VM cannot be pruned. Templates in the `quarantine/` subfolder are skipped too; `QUARANTINE_RETAIN_DAYS` handles those in `rotate-templates`.
 - Sorts by name descending; because the `YYYYMMDD` suffix is zero-padded, lex desc is equivalent to newest-first, so the just-built template is always retained.
 - A failure to destroy any single template is logged and the loop continues — one stuck template does not block pruning of the rest.
@@ -421,7 +421,7 @@ The in-build goss pass above asserts the **template's** state. It can't catch re
 
 The `smoke` job in [`build-templates.yml`](../.github/workflows/build-templates.yml) runs after the build job unless the run was cancelled or is a dry run. It isn't gated on the build succeeding, so a failure in one leg doesn't stop the other templates being smoke-tested. For each (version, role) produced, [`scripts/smoke-test.sh`](../scripts/smoke-test.sh) does:
 
-1. **Locate the just-built template.** `govc find "/<datacenter>" -type m -name "ubuntu-<version>-<role>-*"`, then `govc object.collect -s <path> config.template` per match to identify the template (rather than a WIP VM from an in-flight build). The script chooses the highest-dated match. **Don't** use `govc vm.info -json | parse-the-config-tree` for this — its JSON shape varies between govc versions and silently mis-classifies real templates.
+1. **Locate the just-built template.** `govc find "/<datacenter>" -type m -name "candidate-ubuntu-<version>-<role>-*"` (this run's [candidate](#candidate-templates); a local run can pass any glob as `TEMPLATE_PATTERN`), then `govc object.collect -s <path> config.template` per match to identify the template (rather than a WIP VM from an in-flight build). The script chooses the highest-dated match. **Don't** use `govc vm.info -json | parse-the-config-tree` for this — its JSON shape varies between govc versions and silently mis-classifies real templates.
 2. **Clone.** `govc vm.clone -on=false -vm <template>` to a transient name `smoke-<template>-<run-id>`, scoped to `VSPHERE_FOLDER` + `VSPHERE_CLUSTER` (or `VSPHERE_HOST`) + `VSPHERE_DATASTORE`.
 3. **Power on + wait for VMware Tools IP.** Up to `SMOKE_TIMEOUT_SECONDS` (default 600 s) for `govc vm.ip` to return a non-empty address.
 4. **Get an SSH key onto the clone.** Two modes, chosen by whether `SMOKE_SSH_PRIVATE_KEY` is set (see [SSH access modes](#ssh-access-modes-guest-ops-vs-ssh-direct) below):
@@ -433,6 +433,18 @@ The `smoke` job in [`build-templates.yml`](../.github/workflows/build-templates.
 
 Fan-out: one matrix entry per template — a combined `all-linux` build produces seven independent smoke runs. The matrix entries don't share state; each clones from its own template.
 
+### Candidate templates
+
+CI sets the Packer variable `vm_name_prefix = "candidate-"`, so a build produces `candidate-ubuntu-2404-server-20261231`, not `ubuntu-2404-server-20261231`. No glob a consumer would write for "the newest 24.04 server template" matches it, so nothing clones an untested build. Local builds leave the prefix empty and get the real name straight away.
+
+| Outcome | What happens to the candidate |
+|---|---|
+| Smoke passes | [`scripts/promote-template.sh`](../scripts/promote-template.sh) renames it to `ubuntu-2404-server-20261231`. If a template of that name already exists (an earlier build the same day), that one is renamed to `…-replaced-r<run>` first and destroyed only after the candidate has taken the name; if the rename fails, it is restored. |
+| Smoke fails | [`scripts/quarantine-template.sh`](../scripts/quarantine-template.sh) moves it to `quarantine/` as `ubuntu-2404-server-20261231-quarantined-r<run>` (prefix dropped). |
+| Build fails or the run is cancelled | The half-built `candidate-*` VM is destroyed by "Destroy orphaned VM". A candidate *template* left by a cancelled smoke is removed by the next build's "Clear stale candidates" step. |
+
+Because the build only ever writes `candidate-*` names, Packer's `-force` can only overwrite an earlier candidate, and the failure cleanup's glob (`candidate-ubuntu-2404-*`) can never match a tested template. The smoke leg of a failed build finds no candidate and fails straight away, instead of passing against an older template.
+
 ### Promoting the Content Library item
 
 CI publishes each template to `<item>-candidate` (e.g. `ubuntu-2404-server-candidate`) via `vsphere_template_library_item_suffix`, so an untested build never replaces the live library item. When the smoke test passes, the smoke job runs [`scripts/promote-library-item.sh`](../scripts/promote-library-item.sh):
@@ -441,7 +453,7 @@ CI publishes each template to `<item>-candidate` (e.g. `ubuntu-2404-server-candi
 2. rename `<item>` → `<item>-previous` (a one-deep rollback copy)
 3. rename `<item>-candidate` → `<item>`; if this fails, step 2 is undone
 
-If smoke fails, the live item keeps serving the last tested build and the candidate stays in the library for inspection. The next build's "Clear stale Content Library candidates" step removes it. If a run published no candidate (the build leg failed), promotion does nothing. Manual rollback is in the README under [Publishing templates to a Content Library](../README.md#publishing-templates-to-a-content-library). The build user needs **Delete library item** on the template library for steps 1 and the stale-candidate cleanup.
+If smoke fails, the live item keeps serving the last tested build and the candidate stays in the library for inspection. The next build's "Clear stale candidates" step removes it. If a run published no candidate (the build leg failed), promotion does nothing. Manual rollback is in the README under [Publishing templates to a Content Library](../README.md#publishing-templates-to-a-content-library). The build user needs **Delete library item** on the template library for steps 1 and the stale-candidate cleanup.
 
 ### SSH access modes (guest-ops vs ssh-direct)
 
@@ -486,13 +498,13 @@ The dump header line `--- govc guest.run rc=N, output bytes=M ---` tells you whe
 | Failure shape | What it usually means |
 |---|---|
 | Build green, smoke red on goss assertions you didn't change | A first-boot regression. Read the diagnostic dump's `journalctl -u <service>` tail for the actual error. |
+| `❌ No VMs match candidate-ubuntu-…` | This leg's build failed or was skipped, so there is no candidate to test. Look at the build job. |
 | `❌ No template (config.template=true) found among matches` | The build didn't actually convert to template (rare — Packer's `convert_to_template = true` is set), or the smoke job is racing a still-in-flight build. Wait + retry. |
 | `❌ Clone did not report an IP within N seconds` | DHCP problem, VMware Tools not starting in time, or the network the clone landed on can't reach vCenter. Smoke needs DHCP on the target VM network. |
 | `❌ SSH on <ip>:22 not reachable within N seconds` | The clone got an IP but sshd never opened. Diagnostic dump will fire next — read `is-active` for ssh.service / ssh.socket / ssh-host-keygen.service. |
 
 ### Known limitations
 
-- **Smoke runs after the in-build prune step.** The prune step retires old templates inside the build job, before the separate smoke job fires. A failed smoke does NOT roll back the just-built (broken) template — it's already in the retention window. With `TEMPLATE_RETENTION_COUNT=2` you still have the previous (presumably good) template as a rollback target, but the third-oldest will be gone. Acceptable trade-off given the typical N=2 retention.
 - **Each smoke clone needs a free name slot** (no name collisions with concurrent builds). The transient name `smoke-<template>-<run-id>` is unique per workflow run.
 - **The smoke clone is destroyed unconditionally** on EXIT. For deep manual debugging, set `CLONE_NAME=keep-this-one` env on a local invocation of `smoke-test.sh` — the EXIT trap still tries to destroy it, but you can disable that by commenting out the trap. Don't do this in CI.
 
@@ -504,7 +516,7 @@ The dump header line `--- govc guest.run rc=N, output bytes=M ---` tells you whe
 - **Transient patterns** (retried after a 60s backoff): `connection refused`, `i/o timeout`, `tls handshake`, `no route to host`, `temporary failure`, `service unavailable`, `context deadline exceeded`, `cannot connect`, `dial tcp`, `server closed`, `unexpected EOF`, `connection reset`. These cover vSphere DRS migrations, ISO datastore hiccups, and general network blips.
 - **Permanent patterns** (failed immediately): everything else — provisioner script failures, validation errors, missing variables, goss assertion failures. Retrying on these would just mask real bugs.
 
-`-on-error=abort` leaves the failing VM running and intact so the downstream "Capture console screenshot" step can grab a PNG of whatever's on screen at the failure point. Before a retry, the loop destroys the failed attempt's VM so the next attempt doesn't collide on `vm_name`. After the final attempt, the "Destroy orphaned VM" step does the same once the screenshot has been taken. Both destroy only VMs that vCenter reports as `config.template=false`: the leg's glob (e.g. `ubuntu-2404-*`) also matches the retained and quarantined templates, which must survive. `-force` lets the retry overwrite leftover artefacts (e.g. a partial Packer manifest). Tunable via `MAX_ATTEMPTS` env var on the step (default 2). The loop is [`scripts/packer-build-retry.sh`](../scripts/packer-build-retry.sh), and both cleanups use [`scripts/destroy-build-vms.sh`](../scripts/destroy-build-vms.sh); [`tests/`](../tests) covers the retry decision and the template check.
+`-on-error=abort` leaves the failing VM running and intact so the downstream "Capture console screenshot" step can grab a PNG of whatever's on screen at the failure point. Before a retry, the loop destroys the failed attempt's VM so the next attempt doesn't collide on `vm_name`. After the final attempt, the "Destroy orphaned VM" step does the same once the screenshot has been taken. Both search only `candidate-*` names (e.g. `candidate-ubuntu-2404-*`), and destroy only VMs that vCenter reports as `config.template=false`, so a candidate template a sibling source finished in the same run survives too. `-force` lets the retry overwrite leftover artefacts (e.g. a partial Packer manifest). Tunable via `MAX_ATTEMPTS` env var on the step (default 2). The loop is [`scripts/packer-build-retry.sh`](../scripts/packer-build-retry.sh), and both cleanups use [`scripts/destroy-build-vms.sh`](../scripts/destroy-build-vms.sh); [`tests/`](../tests) covers the retry decision and the template check.
 
 ## Workflow: upload-isos
 

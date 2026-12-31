@@ -30,3 +30,13 @@ quarantine() {
   [ "$status" -eq 1 ]
   ! called object.mv
 }
+
+@test "a candidate is quarantined without its prefix" {
+  vm candidate-ubuntu-2404-server-20261231 true
+  vm ubuntu-2404-server-20261227 true
+  VSPHERE_FOLDER=packer TEMPLATE_PATTERN='candidate-ubuntu-2404-server-*' CANDIDATE_PREFIX=candidate- RUN_NUMBER=42 \
+    run bash "${SCRIPTS}/quarantine-template.sh"
+  [ "$status" -eq 0 ]
+  grep -q '^/DC/vm/packer/quarantine/ubuntu-2404-server-20261231-quarantined-r42 true$' "${FAKE_STATE}/vms"
+  grep -q '^/DC/vm/packer/ubuntu-2404-server-20261227 true$' "${FAKE_STATE}/vms"
+}

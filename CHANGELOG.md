@@ -41,6 +41,29 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **CI builds candidate templates, and they get their real name only
+  after smoke passes.** Builds now produce
+  `candidate-ubuntu-<ver>-<role>-<date>` (new Packer variable
+  `vm_name_prefix`, empty for local builds). After smoke passes, the new
+  `scripts/promote-template.sh` renames it to `ubuntu-<ver>-<role>-<date>`;
+  if it fails smoke it is quarantined without the prefix. Two problems go
+  away:
+  - An untested template no longer sits in the inventory under a name
+    anything cloning "the newest `ubuntu-2404-server-*`" would pick (run
+    52880696940 left one there for nine hours after its smoke was
+    cancelled).
+  - A same-day rebuild no longer destroys that day's tested template
+    before the new build has succeeded. `-force` now only overwrites an
+    earlier candidate, and promotion swaps the old same-day template out
+    only once the new one has passed.
+  - Prune moved from the build job to the smoke job, after promotion, so
+    only tested templates count towards `TEMPLATE_RETENTION_COUNT` and a
+    failed smoke no longer costs a rollback template.
+  - "Clear stale candidates" also removes leftover `candidate-*` templates
+    and VMs, and the failure cleanup and screenshots only look at
+    `candidate-*` names. The smoke leg of a failed build now fails at once
+    instead of passing against an older template.
+
 - **The build workflow's inline bash now lives in scripts, with tests.**
   The retry loop (`packer-build-retry.sh`), the failed-VM cleanup
   (`destroy-build-vms.sh`, also used before a retry), the failure
