@@ -73,7 +73,7 @@ jobs:
           GOVC_URL:        ${{ secrets.VSPHERE_SERVER }}
           GOVC_USERNAME:   ${{ secrets.VSPHERE_USER }}
           GOVC_PASSWORD:   ${{ secrets.VSPHERE_PASSWORD }}
-          GOVC_INSECURE:   ${{ secrets.VSPHERE_INSECURE || 'false' }}
+          GOVC_INSECURE:   ${{ vars.VSPHERE_INSECURE || secrets.VSPHERE_INSECURE || 'false' }}
           GOVC_DATACENTER: ${{ secrets.VSPHERE_DATACENTER }}
           # Manual run uses inputs; scheduled run uses repo vars with fallbacks.
           NAME_PATTERN: ${{ github.event.inputs.name_pattern || 'ubuntu-*' }}

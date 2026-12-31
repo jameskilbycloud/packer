@@ -230,7 +230,7 @@ jobs:
           GOVC_URL:               ${{ secrets.VSPHERE_SERVER }}
           GOVC_USERNAME:          ${{ secrets.VSPHERE_USER }}
           GOVC_PASSWORD:          ${{ secrets.VSPHERE_PASSWORD }}
-          GOVC_INSECURE:          ${{ secrets.VSPHERE_INSECURE || 'false' }}
+          GOVC_INSECURE:          ${{ vars.VSPHERE_INSECURE || secrets.VSPHERE_INSECURE || 'false' }}
           GOVC_DATACENTER:        ${{ secrets.VSPHERE_DATACENTER }}
           VSPHERE_DATASTORE:      ${{ secrets.VSPHERE_DATASTORE }}
           VSPHERE_CLUSTER:        ${{ secrets.VSPHERE_CLUSTER }}
@@ -378,7 +378,7 @@ jobs:
           GOVC_URL:        ${{ secrets.VSPHERE_SERVER }}
           GOVC_USERNAME:   ${{ secrets.VSPHERE_USER }}
           GOVC_PASSWORD:   ${{ secrets.VSPHERE_PASSWORD }}
-          GOVC_INSECURE:   ${{ secrets.VSPHERE_INSECURE || 'false' }}
+          GOVC_INSECURE:   ${{ vars.VSPHERE_INSECURE || secrets.VSPHERE_INSECURE || 'false' }}
           GOVC_DATACENTER: ${{ secrets.VSPHERE_DATACENTER }}
           VSPHERE_FOLDER:  ${{ secrets.VSPHERE_FOLDER || 'packer' }}
         run: |
@@ -444,7 +444,7 @@ jobs:
           vsphere_server              = "${{ secrets.VSPHERE_SERVER }}"
           vsphere_user                = "${{ secrets.VSPHERE_USER }}"
           vsphere_password            = "${{ secrets.VSPHERE_PASSWORD }}"
-          vsphere_insecure_connection = ${{ secrets.VSPHERE_INSECURE || 'false' }}
+          vsphere_insecure_connection = ${{ vars.VSPHERE_INSECURE || secrets.VSPHERE_INSECURE || 'false' }}
           vsphere_datacenter          = "${{ secrets.VSPHERE_DATACENTER }}"
           vsphere_cluster             = "${{ secrets.VSPHERE_CLUSTER }}"
           vsphere_host                = "${{ secrets.VSPHERE_HOST }}"
@@ -522,7 +522,7 @@ jobs:
           GOVC_URL:        ${{ secrets.VSPHERE_SERVER }}
           GOVC_USERNAME:   ${{ secrets.VSPHERE_USER }}
           GOVC_PASSWORD:   ${{ secrets.VSPHERE_PASSWORD }}
-          GOVC_INSECURE:   ${{ secrets.VSPHERE_INSECURE || 'false' }}
+          GOVC_INSECURE:   ${{ vars.VSPHERE_INSECURE || secrets.VSPHERE_INSECURE || 'false' }}
           GOVC_DATACENTER: ${{ secrets.VSPHERE_DATACENTER }}
           LIBRARY:         ${{ vars.TEMPLATE_CONTENT_LIBRARY || vars.CONTENT_LIBRARY || 'Packer-ISOs' }}
           # vm_glob is "ubuntu-2404-*" (combined) or "ubuntu-2404-server-*"
@@ -572,7 +572,7 @@ jobs:
           GOVC_URL:        ${{ secrets.VSPHERE_SERVER }}
           GOVC_USERNAME:   ${{ secrets.VSPHERE_USER }}
           GOVC_PASSWORD:   ${{ secrets.VSPHERE_PASSWORD }}
-          GOVC_INSECURE:   ${{ secrets.VSPHERE_INSECURE || 'false' }}
+          GOVC_INSECURE:   ${{ vars.VSPHERE_INSECURE || secrets.VSPHERE_INSECURE || 'false' }}
           GOVC_DATACENTER: ${{ secrets.VSPHERE_DATACENTER }}
           # Retry budget — 2 attempts uniform across all versions.
           #
@@ -742,7 +742,7 @@ jobs:
           GOVC_URL:        ${{ secrets.VSPHERE_SERVER }}
           GOVC_USERNAME:   ${{ secrets.VSPHERE_USER }}
           GOVC_PASSWORD:   ${{ secrets.VSPHERE_PASSWORD }}
-          GOVC_INSECURE:   ${{ secrets.VSPHERE_INSECURE || 'false' }}
+          GOVC_INSECURE:   ${{ vars.VSPHERE_INSECURE || secrets.VSPHERE_INSECURE || 'false' }}
           GOVC_DATACENTER: ${{ secrets.VSPHERE_DATACENTER }}
           NAME_PATTERN:    ${{ matrix.vm_glob }}
           SHOT_DIR:        screenshots-${{ matrix.label }}
@@ -804,7 +804,7 @@ jobs:
           GOVC_URL:        ${{ secrets.VSPHERE_SERVER }}
           GOVC_USERNAME:   ${{ secrets.VSPHERE_USER }}
           GOVC_PASSWORD:   ${{ secrets.VSPHERE_PASSWORD }}
-          GOVC_INSECURE:   ${{ secrets.VSPHERE_INSECURE || 'false' }}
+          GOVC_INSECURE:   ${{ vars.VSPHERE_INSECURE || secrets.VSPHERE_INSECURE || 'false' }}
           GOVC_DATACENTER: ${{ secrets.VSPHERE_DATACENTER }}
           NAME_PATTERN:    ${{ matrix.vm_glob }}
         run: |
@@ -1047,7 +1047,7 @@ jobs:
           GOVC_URL:        ${{ secrets.VSPHERE_SERVER }}
           GOVC_USERNAME:   ${{ secrets.VSPHERE_USER }}
           GOVC_PASSWORD:   ${{ secrets.VSPHERE_PASSWORD }}
-          GOVC_INSECURE:   ${{ secrets.VSPHERE_INSECURE || 'false' }}
+          GOVC_INSECURE:   ${{ vars.VSPHERE_INSECURE || secrets.VSPHERE_INSECURE || 'false' }}
           GOVC_DATACENTER: ${{ secrets.VSPHERE_DATACENTER }}
           NAME_PATTERN:    ${{ matrix.vm_glob }}
           RETAIN:          ${{ vars.TEMPLATE_RETENTION_COUNT || '2' }}
@@ -1165,7 +1165,7 @@ jobs:
           GOVC_URL:          ${{ secrets.VSPHERE_SERVER }}
           GOVC_USERNAME:     ${{ secrets.VSPHERE_USER }}
           GOVC_PASSWORD:     ${{ secrets.VSPHERE_PASSWORD }}
-          GOVC_INSECURE:     ${{ secrets.VSPHERE_INSECURE || 'false' }}
+          GOVC_INSECURE:     ${{ vars.VSPHERE_INSECURE || secrets.VSPHERE_INSECURE || 'false' }}
           GOVC_DATACENTER:   ${{ secrets.VSPHERE_DATACENTER }}
           VSPHERE_FOLDER:    ${{ secrets.VSPHERE_FOLDER || 'packer' }}
           VSPHERE_CLUSTER:   ${{ secrets.VSPHERE_CLUSTER }}
@@ -1200,7 +1200,7 @@ jobs:
           GOVC_URL:        ${{ secrets.VSPHERE_SERVER }}
           GOVC_USERNAME:   ${{ secrets.VSPHERE_USER }}
           GOVC_PASSWORD:   ${{ secrets.VSPHERE_PASSWORD }}
-          GOVC_INSECURE:   ${{ secrets.VSPHERE_INSECURE || 'false' }}
+          GOVC_INSECURE:   ${{ vars.VSPHERE_INSECURE || secrets.VSPHERE_INSECURE || 'false' }}
           GOVC_DATACENTER: ${{ secrets.VSPHERE_DATACENTER }}
           LIBRARY:         ${{ vars.TEMPLATE_CONTENT_LIBRARY || vars.CONTENT_LIBRARY || 'Packer-ISOs' }}
           ITEM:            ubuntu-${{ matrix.label }}
@@ -1234,7 +1234,7 @@ jobs:
           GOVC_URL:         ${{ secrets.VSPHERE_SERVER }}
           GOVC_USERNAME:    ${{ secrets.VSPHERE_USER }}
           GOVC_PASSWORD:    ${{ secrets.VSPHERE_PASSWORD }}
-          GOVC_INSECURE:    ${{ secrets.VSPHERE_INSECURE || 'false' }}
+          GOVC_INSECURE:    ${{ vars.VSPHERE_INSECURE || secrets.VSPHERE_INSECURE || 'false' }}
           GOVC_DATACENTER:  ${{ secrets.VSPHERE_DATACENTER }}
           VSPHERE_FOLDER:   ${{ secrets.VSPHERE_FOLDER || 'packer' }}
           TEMPLATE_PATTERN: ${{ matrix.glob }}

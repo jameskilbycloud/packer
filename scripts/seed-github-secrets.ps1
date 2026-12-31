@@ -37,7 +37,7 @@ if (-not $File) { $File = Join-Path (Split-Path -Parent $PSScriptRoot) ".secrets
 # Keys that are repo VARIABLES (vars.* in the workflows), not secrets. Keep in
 # sync with VARIABLE_KEYS in scripts/seed-github-secrets.sh.
 $VariableKeys = @(
-  "CONTENT_LIBRARY", "RUNNER_LABEL", "TEMPLATE_RETENTION_COUNT",
+  "VSPHERE_INSECURE", "CONTENT_LIBRARY", "RUNNER_LABEL", "TEMPLATE_RETENTION_COUNT",
   "TEMPLATE_PRUNE_DRY_RUN", "TEMPLATE_CONTENT_LIBRARY",
   "QUARANTINE_RETAIN_DAYS", "PREFLIGHT_MIN_FREE_GB"
 )

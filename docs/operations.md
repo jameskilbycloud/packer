@@ -220,7 +220,6 @@ Add each secret via **Settings → Secrets and variables → Actions → New rep
 | `VSPHERE_SERVER` | `vsphere_server` | vCenter URL, e.g. `https://vcenter.example.com` |
 | `VSPHERE_USER` | `vsphere_user` | vCenter username |
 | `VSPHERE_PASSWORD` | `vsphere_password` | vCenter password |
-| `VSPHERE_INSECURE` | `vsphere_insecure_connection` | `true` to skip TLS verification |
 | `VSPHERE_DATACENTER` | `vsphere_datacenter` | Datacenter name |
 | `VSPHERE_CLUSTER` | `vsphere_cluster` | Cluster name (blank if using `VSPHERE_HOST`) |
 | `VSPHERE_HOST` | `vsphere_host` | ESXi host (blank if using `VSPHERE_CLUSTER`) |
@@ -245,6 +244,7 @@ These are **variables**, not secrets (Settings → Secrets and variables → Act
 
 | Variable | Source variable | Description |
 |---|---|---|
+| `VSPHERE_INSECURE` (optional) | `vsphere_insecure_connection` | `true` to skip vCenter TLS verification (default `false`). Kept as a variable because a secret holding `true` makes GitHub mask every `true` in the logs (`config.template=***`, `-force=***`). The workflows still fall back to a `VSPHERE_INSECURE` secret if one exists; delete it once the variable is set. |
 | `CONTENT_LIBRARY` (optional) | `vsphere_iso_content_library` | Content Library holding the ISOs (default `Packer-ISOs`). Read by `build-templates`, the pre-flight check and `upload-isos`. |
 | `RUNNER_LABEL` (optional) | — | Runner label every workflow targets (default `self-hosted`). |
 | `TEMPLATE_RETENTION_COUNT` / `TEMPLATE_PRUNE_DRY_RUN` (optional) | — | Retention policy. See [Template lifecycle](#template-lifecycle). |
