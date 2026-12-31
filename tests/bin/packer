@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Fake packer for the bats tests. Each invocation takes the next outcome from
+# $FAKE_PACKER_OUTCOMES (space-separated): ok, fatal, timeout or transient.
+# It writes a matching log to $PACKER_LOG_PATH (truncating, like Packer) and
+# exits 0 for ok and 1 otherwise. Calls are logged to $FAKE_STATE/packer-calls.
+set -euo pipefail
+state="${FAKE_STATE:?FAKE_STATE not set}"
+echo "$*" >> "${state}/packer-calls"
+n=$(wc -l < "${state}/packer-calls" | tr -d ' ')
+read -ra outcomes <<< "${FAKE_PACKER_OUTCOMES:?FAKE_PACKER_OUTCOMES not set}"
+outcome="${outcomes[$((n - 1))]:-fatal}"
+case "${outcome}" in
+  ok)        msg="Build 'ubuntu' finished after 20 minutes." ;;
+  timeout)   msg="Timeout waiting for SSH." ;;
+  transient) msg="Post \"https://vc/sdk\": dial tcp 10.0.0.1:443: connection refused" ;;
+  *)         msg="Script exited with non-zero exit status: 1" ;;
+esac
+printf 'line\n%.0s' {1..5} > "${PACKER_LOG_PATH}"
+echo "${msg}" >> "${PACKER_LOG_PATH}"
+[[ "${outcome}" == "ok" ]]

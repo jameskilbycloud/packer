@@ -41,6 +41,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **The build workflow's inline bash now lives in scripts, with tests.**
+  The retry loop (`packer-build-retry.sh`), the failed-VM cleanup
+  (`destroy-build-vms.sh`, also used before a retry), the failure
+  screenshots (`capture-vm-screenshots.sh`) and the stale-candidate
+  clearing (`clear-stale-candidates.sh`) moved out of
+  `build-templates.yml` unchanged in behaviour. New bats tests in `tests/`
+  run them, plus `prune-templates.sh`, `quarantine-template.sh` and
+  `promote-library-item.sh`, against a fake `govc` and `packer`; the new
+  `Tests` workflow runs them on every PR on a GitHub-hosted runner.
+
 - **`VSPHERE_INSECURE` is now a repository variable, not a secret.** A
   secret holding `true` made GitHub mask every `true` in the logs, so the
   cleanup steps printed `config.template=***` and `-force=***`. The
@@ -71,6 +81,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   user now also needs **Delete library item** on the template library.
 
 ### Fixed
+
+- **`prune-templates.sh` skipped quarantine retention when the live prune
+  found nothing.** Two early `exit 0`s (no matches, or no templates among
+  them) ended the script before the quarantine pass, so quarantined
+  templates outlived `QUARANTINE_RETAIN_DAYS`. Found by the new tests.
 
 - **A failed or retried build could destroy the retained templates.**
   Since the `govc find` paths were made absolute (#84), the cleanup steps

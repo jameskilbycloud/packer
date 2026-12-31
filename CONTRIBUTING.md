@@ -84,6 +84,13 @@ the change is localised. Keep the subject line ≤ 72 chars; put the
   is worth running too if you have it.
 - **Shell scripts:** `shellcheck` (warning severity) runs in the pre-commit
   hook and in CI, so a warning fails the PR.
+- **Script behaviour:** `bats tests` (install with `brew install bats-core`
+  or `apt install bats`) runs the tests in `tests/` against a fake `govc` and
+  `packer` in `tests/bin`, so no vCenter is needed. The `Tests` workflow runs
+  them on every PR. If you change a script that touches vSphere
+  (`prune-templates.sh`, `destroy-build-vms.sh`, the promote and quarantine
+  scripts, `packer-build-retry.sh`), add or update a test; the fake `govc`
+  only implements the subcommands those scripts use, so extend it as needed.
 - **Functional impact on the produced template:** unfortunately the only way
   to test this for now is a real build against your own vSphere: run the
   `build-templates` workflow on your branch for the affected target (e.g.

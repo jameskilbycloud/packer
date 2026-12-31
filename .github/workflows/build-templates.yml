@@ -528,18 +528,7 @@ jobs:
           # vm_glob is "ubuntu-2404-*" (combined) or "ubuntu-2404-server-*"
           # (single); strip the trailing "-*" to get the item prefix.
           VM_GLOB:         ${{ matrix.vm_glob }}
-        run: |
-          prefix="${VM_GLOB%-\*}"
-          stale=$(govc library.ls "/${LIBRARY}/${prefix}*-candidate" 2>/dev/null || true)
-          if [[ -z "${stale}" ]]; then
-            echo "No stale candidates for ${prefix}."
-            exit 0
-          fi
-          while IFS= read -r item; do
-            [[ -z "${item}" ]] && continue
-            echo "==> Removing stale candidate ${item}"
-            govc library.rm "${item}"
-          done <<< "${stale}"
+        run: bash scripts/clear-stale-candidates.sh
 
       # ── Build ────────────────────────────────────────────────────────────────
       # `-parallel-builds` controls how many sources Packer builds simultaneously
@@ -557,8 +546,9 @@ jobs:
       #
       # `-on-error=abort` leaves the failing VM intact for the screenshot
       # step (the "Destroy orphaned VM" step downstream handles cleanup);
-      # `-force` lets the retry overwrite any leftover artefacts. See the
-      # in-loop comment after `rc=$?` for the full screenshot rationale.
+      # `-force` lets the retry overwrite any leftover artefacts. The loop and
+      # its full rationale live in scripts/packer-build-retry.sh (tested in
+      # tests/packer-build-retry.bats).
       - name: Packer build
         if: needs.resolve-targets.outputs.dry_run == 'false'
         env:
@@ -593,137 +583,10 @@ jobs:
           # vCenter API blips, ISO datastore hiccups, momentary DRS
           # migrations.
           MAX_ATTEMPTS: '2'
-        run: |
-          set +e
-          attempt=1
-          while [[ ${attempt} -le ${MAX_ATTEMPTS} ]]; do
-            # Note on log scoping: Packer opens PACKER_LOG_PATH with O_TRUNC
-            # on every invocation. A previous version of this loop scoped
-            # the transient-pattern grep using `tail -c $((after - before))`
-            # to look at "just this attempt's bytes" — but that diff went
-            # to zero whenever attempt N's log size happened to match
-            # attempt N-1's. Both transient grep passes then skipped and
-            # the script took the non-transient exit, masking a real
-            # retryable failure. Since Packer truncates per-invocation,
-            # the file at end-of-attempt always contains ONLY this
-            # attempt's output, so `tail -n 200 <file>` already scopes
-            # correctly without a before/after byte diff.
-
-            echo ""
-            echo "═══════════════════════════════════════════════════════════════"
-            echo "  Build attempt ${attempt}/${MAX_ATTEMPTS}"
-            echo "═══════════════════════════════════════════════════════════════"
-
-            packer build \
-              -var-file=runner.pkrvars.hcl \
-              -only="${{ matrix.only }}" \
-              -parallel-builds="${{ matrix.parallel }}" \
-              -on-error=abort \
-              -timestamp-ui \
-              -force \
-              .
-            rc=$?
-            # -on-error=abort leaves the failing VM running and intact so the
-            # downstream "Capture console screenshot" step can grab a PNG of
-            # whatever's on screen at the failure point. (With -on-error=cleanup
-            # Packer powers off + destroys the VM the moment it hits the SSH
-            # timeout, ~2 seconds before any subsequent workflow step can race
-            # in.) The existing "Destroy orphaned VM" step cleans up after the
-            # screenshot capture, so we still end with a clean vSphere
-            # inventory. Side effect: between retry attempts the previous
-            # attempt's VM is also left behind, so we destroy any leftover
-            # VM(s) matching this build's name pattern before looping.
-
-            if [[ ${rc} -eq 0 ]]; then
-              [[ ${attempt} -gt 1 ]] && echo "==> Build succeeded on retry (attempt ${attempt})"
-              exit 0
-            fi
-
-            if [[ ${attempt} -ge ${MAX_ATTEMPTS} ]]; then
-              echo "==> Build failed after ${MAX_ATTEMPTS} attempts (final exit code: ${rc})"
-              exit "${rc}"
-            fi
-
-            # Pattern-match the log for transient-looking failures, but
-            # scope it to:
-            #   1. only the bytes this attempt produced (avoid matching
-            #      transients from a previous failed attempt's tail)
-            #   2. only the LAST 200 lines of that (avoid matching benign
-            #      transients from earlier in the build that already
-            #      recovered — apt-get retries, momentary DNS blips, etc.)
-            # The intent is "look at the actual failure region, not the
-            # whole 25-minute build log".
-            # SSH-timeout retry IS allowed now (with the 30m fail-fast cap,
-            # one retry is affordable and we know the 26.04 subiquity Network
-            # observer loop is probabilistic — a fresh attempt has a ~50%
-            # chance of succeeding cleanly). The old anti-pattern guard that
-            # blocked retry on "Timeout waiting for SSH" was added when
-            # ssh_timeout was 180m, before we understood the bug was random.
-            #
-            # `tail -n 200 "${PACKER_LOG_PATH}"` (no byte slicing) reads the
-            # last 200 lines of the current log content. Because Packer
-            # truncates PACKER_LOG_PATH on each invocation (see "Note on log
-            # scoping" at the top of the loop), those 200 lines are entirely
-            # from THIS attempt — no risk of grepping leftover bytes from
-            # a previous attempt's tail. The earlier byte-diff approach
-            # silently broke retries when consecutive attempts produced
-            # similar-sized logs (attempt_bytes ≈ 0 → gate failed → no retry,
-            # even on bona fide transient failures).
-            ssh_timeout_match=false
-            # grep reads from a process substitution, not a pipe: with
-            # pipefail, `tail | grep -q` can fail when grep exits on the
-            # first match and tail takes SIGPIPE, which would skip a retry.
-            if grep -qE 'Timeout waiting for SSH|Timeout waiting for IP' \
-              < <(tail -n 200 "${PACKER_LOG_PATH}" 2>/dev/null); then
-              ssh_timeout_match=true
-            fi
-
-            transient_match=false
-            if grep -qiE 'connection refused|i/o timeout|tls handshake|no route to host|temporary failure|service unavailable|context deadline exceeded|cannot connect|dial tcp|server closed|unexpected EOF|connection reset' \
-              < <(tail -n 200 "${PACKER_LOG_PATH}" 2>/dev/null); then
-              transient_match=true
-            fi
-
-            if [[ "${ssh_timeout_match}" == "true" || "${transient_match}" == "true" ]]; then
-              backoff=$((60 * attempt))
-              echo "==> Failure pattern looks transient (matched in the last 200 lines of this attempt). Retrying in ${backoff}s..."
-
-              # -on-error=abort leaves the failed VM behind. We do NOT want
-              # the next attempt to collide on vm_name (build_date is fixed
-              # for the duration of a Packer invocation, so retries share the
-              # name). Destroy any leftover VM(s) matching this build's glob
-              # before sleeping. We intentionally leave VMs behind on the
-              # FINAL attempt — that path falls through to the downstream
-              # screenshot step, which grabs a PNG before "Destroy orphaned
-              # VM" cleans up.
-              vms=$(govc find "/${GOVC_DATACENTER}" -type m -name "${{ matrix.vm_glob }}" 2>/dev/null || true)
-              if [[ -n "${vms}" ]]; then
-                while IFS= read -r vm; do
-                  [[ -z "${vm}" ]] && continue
-                  # The glob also matches every retained and quarantined
-                  # template for this version, plus any template a sibling
-                  # source finished this attempt. Destroy only VMs vCenter
-                  # reports as config.template=false (the failed build VM).
-                  is_tpl=$(govc object.collect -s "${vm}" config.template 2>/dev/null || echo "")
-                  if [[ "${is_tpl}" != "false" ]]; then
-                    echo "    Pre-retry cleanup: keeping ${vm} (config.template=${is_tpl:-unknown})"
-                    continue
-                  fi
-                  echo "    Pre-retry cleanup: destroying leftover VM ${vm}"
-                  govc vm.power -off=true -force=true "${vm}" 2>/dev/null || true
-                  govc vm.destroy "${vm}" 2>/dev/null || true
-                done <<< "${vms}"
-              fi
-
-              sleep ${backoff}
-              attempt=$((attempt + 1))
-            else
-              echo "==> Failure does not match transient patterns in the last 200 lines of this attempt; not retrying."
-              echo "==> Likely cause: validation error, provisioner script failure,"
-              echo "    or vSphere config issue. Investigate the log above."
-              exit "${rc}"
-            fi
-          done
+          PACKER_ONLY:     ${{ matrix.only }}
+          PARALLEL_BUILDS: ${{ matrix.parallel }}
+          NAME_PATTERN:    ${{ matrix.vm_glob }}
+        run: bash scripts/packer-build-retry.sh
 
       # ── Capture console screenshot of failing VM(s) ─────────────────────────
       # Runs BEFORE "Destroy orphaned VM" so the failing VM is still alive to
@@ -746,42 +609,7 @@ jobs:
           GOVC_DATACENTER: ${{ secrets.VSPHERE_DATACENTER }}
           NAME_PATTERN:    ${{ matrix.vm_glob }}
           SHOT_DIR:        screenshots-${{ matrix.label }}
-        run: |
-          mkdir -p "${SHOT_DIR}"
-          echo "Searching for non-template VMs matching: ${NAME_PATTERN}"
-
-          vms=$(govc find "/${GOVC_DATACENTER}" -type m -name "${NAME_PATTERN}" 2>/dev/null || true)
-          if [[ -z "${vms}" ]]; then
-            echo "No VMs found — nothing to screenshot."
-            exit 0
-          fi
-
-          # config.template via object.collect, not `vm.info -json`: govc
-          # 0.37+ emits lowerCamel JSON, so parsing "VirtualMachines" /
-          # "Template" read every template as a non-template. Same check as
-          # prune-templates.sh / smoke-test.sh / quarantine-template.sh.
-          ts=$(date -u +%Y%m%dT%H%M%SZ)
-          while IFS= read -r vm_path; do
-            [[ -z "${vm_path}" ]] && continue
-            is_template=$(govc object.collect -s "${vm_path}" config.template 2>/dev/null || echo "")
-            if [[ "${is_template}" != "false" ]]; then
-              echo "  Skipping (config.template=${is_template:-unknown}): ${vm_path}"
-              continue
-            fi
-            safe=$(echo "${vm_path}" | sed 's|/|_|g; s|^_||')
-            out="${SHOT_DIR}/${ts}_${safe}.png"
-            echo "  Capturing screenshot: ${vm_path} → ${out}"
-            # vm.console -capture exits 0 on success; redirect stderr so any
-            # WebMKS auth chatter is captured for debugging without failing
-            # the step.
-            if govc vm.console -capture "${out}" "${vm_path}" 2> "${SHOT_DIR}/${ts}_${safe}.stderr"; then
-              echo "    ✔ ${out} ($(stat -c%s "${out}" 2>/dev/null || echo "?") bytes)"
-            else
-              echo "    ✘ screenshot failed — see ${SHOT_DIR}/${ts}_${safe}.stderr"
-            fi
-          done <<< "${vms}"
-
-          ls -la "${SHOT_DIR}/" || true
+        run: bash scripts/capture-vm-screenshots.sh
 
       - name: Upload console screenshots
         if: (cancelled() || failure()) && needs.resolve-targets.outputs.dry_run == 'false'
@@ -807,37 +635,7 @@ jobs:
           GOVC_INSECURE:   ${{ vars.VSPHERE_INSECURE || secrets.VSPHERE_INSECURE || 'false' }}
           GOVC_DATACENTER: ${{ secrets.VSPHERE_DATACENTER }}
           NAME_PATTERN:    ${{ matrix.vm_glob }}
-        run: |
-          # vm_glob comes from the matrix entry (e.g. "ubuntu-2204-*",
-          # "ubuntu-2604-desktop-*"). The trailing "-*" matches the build_date
-          # suffix on VM names.
-          echo "Searching for orphaned VMs matching: ${NAME_PATTERN}"
-
-          vms=$(govc find "/${GOVC_DATACENTER}" -type m -name "${NAME_PATTERN}" 2>/dev/null || true)
-          if [[ -z "${vms}" ]]; then
-            echo "No VMs found matching '${NAME_PATTERN}' — nothing to clean up."
-            exit 0
-          fi
-
-          # Destroy ONLY when vCenter positively reports config.template=false.
-          # Templates (the retained rollbacks, quarantined ones, and any
-          # sibling template this run just produced) match the same glob, so
-          # an unknown answer must mean "leave it". Uses object.collect, not
-          # `vm.info -json`: govc 0.37+ emits lowerCamel JSON, and parsing
-          # "VirtualMachines" / "Template" read every template as a
-          # non-template, so this step would have destroyed them all.
-          while IFS= read -r vm_path; do
-            [[ -z "${vm_path}" ]] && continue
-            is_template=$(govc object.collect -s "${vm_path}" config.template 2>/dev/null || echo "")
-            if [[ "${is_template}" != "false" ]]; then
-              echo "  Skipping (config.template=${is_template:-unknown}): ${vm_path}"
-            else
-              echo "  Powering off and destroying: ${vm_path}"
-              govc vm.power -off=true -force=true "${vm_path}" 2>/dev/null || true
-              govc vm.destroy "${vm_path}"
-              echo "  ✔ Destroyed: ${vm_path}"
-            fi
-          done <<< "${vms}"
+        run: bash scripts/destroy-build-vms.sh
 
       # ── Upload logs ──────────────────────────────────────────────────────────
       - name: Upload Packer log
