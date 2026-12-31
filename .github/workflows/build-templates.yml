@@ -256,8 +256,14 @@ jobs:
     # preflight is skipped on dry-run (it requires a live vCenter); allow
     # build to proceed either when preflight succeeded OR when it was skipped.
     # A failed preflight short-circuits the whole matrix.
+    #
+    # `!cancelled()`, not `always()`: on cancel GitHub re-evaluates the `if`
+    # of every running job and leaves it running if that is still true. With
+    # `always()` the build job could never be cancelled (run 52880696940 ran
+    # to completion after two cancel requests). `!cancelled()` still lets the
+    # job run when preflight was skipped.
     if: |
-      always() &&
+      !cancelled() &&
       needs.resolve-targets.result == 'success' &&
       (needs.preflight.result == 'success' || needs.preflight.result == 'skipped')
     runs-on: ${{ vars.RUNNER_LABEL || 'self-hosted' }}
